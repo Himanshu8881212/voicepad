@@ -47,8 +47,8 @@ The menu also sets how your words are written:
 | **Bullet lists** | On: three or more spoken items become a bulleted list. Off: always sentences. |
 | **Email layout** | On: greeting, body and sign-off on their own lines. |
 
-Every dictation in every app is typed exactly as heard and cleaned the same way, whichever window you
-switch to while talking: the text goes wherever the cursor is when you finish.
+You can switch windows or Spaces while you talk: the pill stays on top, and the text goes wherever the
+cursor is when you finish.
 
 ### What the clean-up does
 
