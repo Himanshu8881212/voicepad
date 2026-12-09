@@ -52,6 +52,8 @@ APP="$OUT/VoicePad.app"; RES="$APP/Contents/Resources"; mkdir -p "$APP/Contents/
 cp Info.plist "$APP/Contents/"; cp Resources/AppIcon.icns "$RES/"
 cp "$BIN/VoicePad" "$APP/Contents/MacOS/"
 for b in "$BIN"/*.bundle; do cp -R "$b" "$RES/"; done      # SwiftPM resource bundles (tokenizer configs, MLX)
+# A clean SwiftPM build may skip the Cmlx bundle (the stub compiles no kernels), so make sure it exists.
+mkdir -p "$RES/mlx-swift_Cmlx.bundle/Contents/Resources"
 cp "$METAL/mlx.metallib" "$RES/mlx-swift_Cmlx.bundle/Contents/Resources/default.metallib"
 cp -R "$LFM" "$RES/"
 
