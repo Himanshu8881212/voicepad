@@ -3,7 +3,7 @@ import ApplicationServices
 import AVFoundation
 import ServiceManagement
 
-/// Watches the trigger key everywhere, records, transcribes with Phonon-2, cleans up with LFM2.5 and
+/// Watches the trigger key everywhere, records, transcribes with Phonon-2, cleans up with S1-mini and
 /// types the result at the caret.
 final class AppModel: ObservableObject {
     enum Phase: Equatable { case loading, ready, listening, thinking, failed(String) }
@@ -50,7 +50,7 @@ final class AppModel: ObservableObject {
         }
         Task.detached(priority: .userInitiated) { [cleaner] in
             let failed: Bool
-            do { try await cleaner.load(); failed = false; NSLog("VoicePad: LFM ready in %.1f s", Date().timeIntervalSince(t0)) } catch { failed = true; NSLog("VoicePad: LFM unavailable, plain text only: \(error)") }
+            do { try await cleaner.load(); failed = false; NSLog("VoicePad: S1-mini ready in %.1f s", Date().timeIntervalSince(t0)) } catch { failed = true; NSLog("VoicePad: S1-mini unavailable, plain text only: \(error)") }
             await MainActor.run { self.cleanerDone = true; if failed { self.polish = false }; self.refreshPhase() }
         }
         installMonitors()

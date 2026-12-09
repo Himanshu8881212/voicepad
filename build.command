@@ -8,8 +8,8 @@ VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Info.pli
 SDK=$(xcrun --sdk macosx --show-sdk-path); TARGET="$(uname -m)-apple-macos15.0"
 OUT=build; rm -rf "$OUT"; mkdir -p "$OUT"
 PHONON=vendor/Phonon-2-CoreML
-LFM=vendor/LFM2.5-1.2B-Base-4bit
-LFM_REPO=LiquidAI/LFM2.5-1.2B-Base; LFM_REV=7453bca97ca1e67754c4035a4b4c584e1c9dd725; MLX_LM=0.32.2
+S1=vendor/S1-mini-4bit
+S1_REPO=superwhisper/S1-mini; S1_REV=88f6b15896c73bbb13a3b596e0afe8ea0d5150b4; MLX_LM=0.32.2
 # MLX's GPU kernels, prebuilt by MLX for the exact core version mlx-swift wraps (Package.resolved → mlx-swift
 # 0.33.1 → mlx 0.32.5). Change all three together.
 METAL=vendor/mlx-metal; METAL_VER=0.32.5
@@ -26,15 +26,15 @@ W="$PHONON/Phonon-2.mlpackage/Data/com.apple.CoreML/weights/weight.bin"
   curl -fL --retry 3 -o "$W" "https://huggingface.co/FermionResearch/Phonon-2-CoreML/resolve/main/Phonon-2.mlpackage/Data/com.apple.CoreML/weights/weight.bin"; }
 (cd "$PHONON" && shasum -a 256 -c --quiet SHA256SUMS --ignore-missing)
 
-echo "› Liquid LFM2.5-1.2B base (grammar), MLX 4-bit"
-if [ ! -f "$LFM/model.safetensors" ]; then
+echo "› S1-mini by Superwhisper (clean-up), MLX 4-bit"
+if [ ! -f "$S1/model.safetensors" ]; then
   command -v uv >/dev/null || { echo "Install uv (https://docs.astral.sh/uv/) to convert the model once"; exit 1; }
-  echo "  downloading and quantizing $LFM_REPO@${LFM_REV:0:7} (2.3 GB download, once)"
-  rm -rf "$LFM"
+  echo "  downloading and quantizing $S1_REPO@${S1_REV:0:7} (1.5 GB download, once)"
+  rm -rf "$S1"
   PY=(uv run --quiet --no-project --python 3.12 --with "mlx-lm==$MLX_LM" python -I)
-  SRC=$("${PY[@]}" -c 'import sys; from huggingface_hub import snapshot_download as d; print(d(sys.argv[1], revision=sys.argv[2]))' "$LFM_REPO" "$LFM_REV")
-  "${PY[@]}" -m mlx_lm convert --hf-path "$SRC" --mlx-path "$LFM" -q --q-bits 4
-  curl -fsL -o "$LFM/LICENSE" "https://huggingface.co/$LFM_REPO/resolve/$LFM_REV/LICENSE"
+  SRC=$("${PY[@]}" -c 'import sys; from huggingface_hub import snapshot_download as d; print(d(sys.argv[1], revision=sys.argv[2]))' "$S1_REPO" "$S1_REV")
+  "${PY[@]}" -m mlx_lm convert --hf-path "$SRC" --mlx-path "$S1" -q --q-bits 4
+  cp "$SRC/LICENSE" "$SRC/NOTICE" "$S1/"     # Apache 2.0 + the naming clause
 fi
 
 echo "› MLX Metal kernels $METAL_VER"
@@ -55,7 +55,7 @@ for b in "$BIN"/*.bundle; do cp -R "$b" "$RES/"; done      # SwiftPM resource bu
 # A clean SwiftPM build may skip the Cmlx bundle (the stub compiles no kernels), so make sure it exists.
 mkdir -p "$RES/mlx-swift_Cmlx.bundle/Contents/Resources"
 cp "$METAL/mlx.metallib" "$RES/mlx-swift_Cmlx.bundle/Contents/Resources/default.metallib"
-cp -R "$LFM" "$RES/"
+cp -R "$S1" "$RES/"
 
 echo "› Voice model (precompiled, so the app never compiles it)"
 cp "$PHONON"/{manifest.json,decoder.bin,LICENSE-WEIGHTS-CC-BY-4.0.txt,NOTICE} "$RES/Phonon-2/"

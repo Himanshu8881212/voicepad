@@ -34,7 +34,7 @@ func selfTest(_ path: String) {
             var t = Date()
             let raw = try await voice.transcribe(audio); let stt = Date().timeIntervalSince(t); t = Date()
             let clean = try await cleaner.polish(raw); let llm = Date().timeIntervalSince(t)
-            print(String(format: "phonon %.0f ms | lfm %.0f ms", stt * 1000, llm * 1000))
+            print(String(format: "phonon %.0f ms | s1-mini %.0f ms", stt * 1000, llm * 1000))
             print("raw:   \(raw)"); print("clean: \(clean)")
         } catch { print("error: \(error)"); exit(1) }
         exit(0)
@@ -51,7 +51,7 @@ func cleanTest() {
             while let raw = readLine(), !raw.isEmpty {
                 let t = Date()
                 let out = try await cleaner.polish(raw)
-                print(String(format: "%4.0f ms %@ | %@", Date().timeIntervalSince(t) * 1000, Polish.needsModel(raw) ? "lfm " : "skip", raw))
+                print(String(format: "%4.0f ms | %@", Date().timeIntervalSince(t) * 1000, raw))
                 print(out.split(separator: "\n").map { "          " + $0 }.joined(separator: "\n"))
             }
         } catch { print("error: \(error)"); exit(1) }

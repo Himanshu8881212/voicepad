@@ -64,7 +64,7 @@ struct MenuBarView: View {
             Toggle(isOn: $model.polish) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Fix grammar").font(.system(size: 13, weight: .medium))
-                    Text("Liquid LFM2.5 on this Mac adds punctuation and removes um's.").font(.caption).foregroundStyle(.secondary)
+                    Text("S1-mini by Superwhisper, on this Mac, removes um's and fixes self-corrections.").font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }.toggleStyle(.switch)

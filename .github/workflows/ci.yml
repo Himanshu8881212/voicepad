@@ -16,7 +16,7 @@ jobs:
         with:
           path: |
             vendor/Phonon-2-CoreML/Phonon-2.mlpackage/Data/com.apple.CoreML/weights/weight.bin
-            vendor/LFM2.5-1.2B-Base-4bit
+            vendor/S1-mini-4bit
             vendor/mlx-metal
           key: models-${{ hashFiles('vendor/Phonon-2-CoreML/SHA256SUMS', 'build.command') }}
       - name: Signing certificate

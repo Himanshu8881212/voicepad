@@ -6,7 +6,8 @@ network, no audio ever leaves the machine.
 
 - **Fast.** Typically 0.1–0.3 s from releasing the key to text on screen.
 - **Clean.** Drops "um"s and repeats, keeps only what you meant when you correct yourself
-  ("at two, sorry, three" → "at three"), and turns spoken lists into bullet points.
+  ("at two, sorry, three" → "at 3"), turns spoken lists into bullet points, and writes numbers, prices
+  and email addresses the way you'd type them.
 - **Everywhere.** Native apps, browsers, Electron apps, terminals: anything with a text cursor.
 - **Quiet.** A menu-bar icon, and a small pill at the bottom of the screen while you talk.
 
@@ -22,8 +23,8 @@ network, no audio ever leaves the machine.
 4. On the very first launch, macOS prepares the voice model for the Neural Engine. This takes about
    a minute and happens once. You can already record; the text arrives when it's ready.
 
-**Requirements:** a Mac with Apple Silicon (M1 or later) and macOS 26 or later. About 1.2 GB of disk,
-and about 0.8 GB of memory while running.
+**Requirements:** a Mac with Apple Silicon (M1 or later) and macOS 26 or later. About 0.9 GB of disk,
+and about 0.6 GB of memory while running.
 
 ## Use
 
@@ -43,9 +44,11 @@ The trigger key is set in the menu: Left or Right Control, Option or Command, Ri
 | You say | You get |
 | --- | --- |
 | "Um, can we, uh, meet on Friday?" | Can we meet on Friday? |
-| "Let's meet at three, sorry, four PM." | Let's meet at four PM. |
-| "The budget is five thousand. Scratch that. It's fifty thousand." | It's fifty thousand. |
-| "I need three things: first, milk, second, eggs, third, bread." | I need three things:<br>- Milk<br>- Eggs<br>- Bread |
+| "Let's have the call at two, sorry, sorry, three PM tomorrow." | Let's have the call at 3pm tomorrow. |
+| "The deadline is Monday. Scratch that. The deadline is Wednesday." | The deadline is Wednesday. |
+| "The total is like twenty three thousand, no, twenty four thousand dollars." | The total is $24,000. |
+| "Send it to support at example dot com." | Send it to support@example.com. |
+| "The plan is first set up the database, second write the API and third build the front end." | The plan is:<br>- Set up the database.<br>- Write the API.<br>- Build the front end. |
 
 Questions and commands are cleaned, never answered: dictate "write me a poem" and you get
 "Write me a poem."
@@ -53,31 +56,34 @@ Questions and commands are cleaned, never answered: dictate "write me a poem" an
 ## How it works
 
 ```
-mic ──► Phonon-2 ──────► rules ──► LFM2.5-1.2B ──────────► paste at the caret
-        Neural Engine    instant   GPU, only when needed
+mic ──► Phonon-2 ──────► S1-mini ─────────► paste at the caret
+        Neural Engine    GPU (MLX)
 ```
 
 1. **[Phonon-2](https://huggingface.co/FermionResearch/Phonon-2)** (Fermion Research, Core ML on the
-   Neural Engine) turns speech into punctuated text: ~40–90 ms, even for a minute of speech.
-2. **Rules** remove filler sounds, apply "scratch that", and lay out lists as bullets.
-3. **[LFM2.5-1.2B-Base](https://huggingface.co/LiquidAI/LFM2.5-1.2B-Base)** (Liquid AI, 4-bit, MLX on the
-   GPU) rewrites only the sentences that still need it: corrections ("sorry", "I mean", "actually"),
-   repeated words, "like". It's the *base* model prompted with raw → clean examples, so it rewrites
-   instead of chatting. The examples are prefilled once at launch and reused, so each sentence costs
-   ~0.1–0.2 s. Sentences with nothing to fix skip it.
-4. The text goes in through the clipboard and ⌘V (instant, works in every app and keyboard layout), and
+   Neural Engine) turns speech into text: ~40–90 ms, even for a minute of speech.
+2. **[S1-mini](https://huggingface.co/superwhisper/S1-mini)** by Superwhisper (0.6B, 4-bit, MLX on the
+   GPU) turns that transcript into written text: fillers and false starts out, self-corrections resolved
+   to what you landed on, lists as bullets, numbers and addresses in written form. It is trained for this
+   one job and nothing else, so it doesn't reword what you said, and a dictated question or command
+   comes back cleaned, never answered. Its fixed prompt is prefilled once at launch, so a sentence costs
+   ~50–150 ms. Long dictations go through in chunks of whole sentences.
+3. The text goes in through the clipboard and ⌘V (instant, works in every app and keyboard layout), and
    your clipboard is put back half a second later. VoicePad's text is marked transient, so clipboard
    managers ignore it.
 
-Both models load when the app starts, so the first dictation is as fast as the rest.
+Both models load when the app starts, so the first dictation is as fast as the rest. There are no
+hand-written clean-up rules: what the clean-up does is what S1-mini learned.
 
 ## Known limits
 
-- **English.** Phonon-2 recognises other European languages, but the clean-up is tuned for English.
-- **Rephrasing.** The clean-up occasionally changes a word or two. Turn off **Fix grammar** if you need
-  verbatim text.
+- **Clean-up is English only.** Phonon-2 recognises about 25 European languages; dictation in another
+  language is typed exactly as Phonon heard it.
+- **Things S1-mini doesn't catch:** "…sorry, *what I mean is* …" stays as said; a spoken list needs at
+  least three items to become bullets; numbered items can be read as amounts ("one, apples" → "One
+  apple"). Turn off **Fix grammar** if you need verbatim text.
 - **Password fields.** macOS blocks pasting into secure fields, so VoicePad can't type there.
-- **Size.** Both models ship inside the app, which makes it a 0.9 GB download.
+- **Size.** Both models ship inside the app, which makes it a 0.65 GB download.
 
 ## Troubleshooting
 
@@ -97,8 +103,8 @@ Only the Command Line Tools are needed (`xcode-select --install`), not Xcode, pl
 ./test-e2e.command       # macOS speaks a few dictations and runs them through the built app
 ```
 
-The first build downloads Phonon-2 (314 MB), and downloads LFM2.5-1.2B-Base and quantizes it to 4-bit
-with mlx-lm. The Command Line Tools have no Metal compiler, so MLX's GPU kernels come prebuilt from the
+The first build downloads Phonon-2 (314 MB), and downloads S1-mini and quantizes it to 4-bit with
+mlx-lm. The Command Line Tools have no Metal compiler, so MLX's GPU kernels come prebuilt from the
 matching `mlx-metal` release (see `Tools/metal-stub`).
 
 All the code is in `Sources/VoicePad`:
@@ -107,8 +113,8 @@ All the code is in `Sources/VoicePad`:
 | --- | --- |
 | `Trigger.swift` | Hold vs double-tap state machine for the trigger key |
 | `Voice.swift` | Mic capture → 16 kHz mono → Phonon-2 |
-| `Polish.swift` | Rules: fillers, "scratch that", lists, splitting; the model's prompt and guards |
-| `Cleaner.swift` | LFM2.5 on MLX with a prefilled prompt cache |
+| `Polish.swift` | S1-mini's input format, chunking, the checks on its answer |
+| `Cleaner.swift` | S1-mini on MLX with a prefilled prompt cache |
 | `Insert.swift` | Paste at the caret, clipboard restore |
 | `Model.swift`, `Views.swift`, `Main.swift` | App state, menu, pill |
 
@@ -117,7 +123,6 @@ All the code is in `Sources/VoicePad`:
 - VoicePad code: [MIT](LICENSE).
 - Phonon-2 weights: © Fermion Research, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
   derived from NVIDIA Parakeet TDT 0.6B v3 (CC BY 4.0). The `phonon-coreml` runtime: Apache 2.0.
-- LFM2.5-1.2B-Base weights: © Liquid AI, LFM Open License v1.0 (included in the app). Its terms limit
-  commercial use by organisations above a revenue threshold; read it before using VoicePad inside a
-  commercial product.
+- **S1-mini** by **Superwhisper**: © Superwhisper, Apache 2.0 with a naming clause (LICENSE and NOTICE are
+  included in the app), derived from Qwen3-0.6B (Apache 2.0, © Alibaba Cloud).
 - MLX, mlx-swift and mlx-swift-lm: MIT, © Apple.
