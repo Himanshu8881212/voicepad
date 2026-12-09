@@ -1,0 +1,6 @@
+build/
+.build/
+.DS_Store
+vendor/Phonon-2-CoreML/Phonon-2.mlpackage/Data/com.apple.CoreML/weights/weight.bin
+vendor/LFM2.5-1.2B-Base-4bit/
+vendor/mlx-metal/
