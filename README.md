@@ -37,7 +37,18 @@ and about 0.6 GB of memory while running.
 | Menu-bar icon → last dictation → copy | The last dictation, any time later |
 
 The trigger key is set in the menu: Left or Right Control, Option or Command, Right Shift, or fn/🌐
-(default: Left Control). **Fix grammar** switches the clean-up off if you want the raw transcript.
+(default: Left Control).
+
+The menu also sets how your words are written:
+
+| Setting | Options |
+| --- | --- |
+| **Style** | **Casual** (lowercase, no apostrophes, your words as said) · **Relaxed** (your phrasing, "I'm" capitalized) · **Standard** (written English, contractions kept; the default) · **Formal** (contractions expanded: "I am", "cannot") |
+| **Bullet lists** | On: three or more spoken items become a bulleted list. Off: always sentences. |
+| **Email layout** | On: greeting, body and sign-off on their own lines. |
+
+Every dictation in every app is typed exactly as heard and cleaned the same way, whichever window you
+switch to while talking: the text goes wherever the cursor is when you finish.
 
 ### What the clean-up does
 
@@ -68,6 +79,8 @@ mic ──► Phonon-2 ──────► S1-mini ─────────
    one job and nothing else, so it doesn't reword what you said, and a dictated question or command
    comes back cleaned, never answered. Its fixed prompt is prefilled once at launch, so a sentence costs
    ~50–150 ms. Long dictations go through in chunks of whole sentences.
+   The menu's Style, Bullet lists and Email layout settings are S1-mini's own trained options
+   (Styling, Structure, Context), so changing them doesn't need any extra rules.
 3. The text goes in through the clipboard and ⌘V (instant, works in every app and keyboard layout), and
    your clipboard is put back half a second later. VoicePad's text is marked transient, so clipboard
    managers ignore it.
@@ -81,7 +94,7 @@ hand-written clean-up rules: what the clean-up does is what S1-mini learned.
   language is typed exactly as Phonon heard it.
 - **Things S1-mini doesn't catch:** "…sorry, *what I mean is* …" stays as said; a spoken list needs at
   least three items to become bullets; numbered items can be read as amounts ("one, apples" → "One
-  apple"). Turn off **Fix grammar** if you need verbatim text.
+  apple").
 - **Password fields.** macOS blocks pasting into secure fields, so VoicePad can't type there.
 - **Size.** Both models ship inside the app, which makes it a 0.65 GB download.
 

@@ -75,8 +75,10 @@ struct Trigger {
     }
 
     /// Any other key or a click: the trigger was part of a shortcut (⌃C, ⌥-click…), not a dictation.
-    mutating func other() -> Action {
+    /// A click after the hold threshold is the user moving to another window mid-dictation: keep recording.
+    mutating func other(at t: Double, click: Bool) -> Action {
         switch state {
+        case .down(let p, _) where click && t - p >= hold: return .none
         case .down: state = .idle; return .cancel
         case .tapped: state = .idle; return .none
         case .idle, .latched: return .none

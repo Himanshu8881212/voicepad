@@ -22,7 +22,11 @@ final class AppModel: ObservableObject {
     @Published var key: TriggerKey {
         didSet { UserDefaults.standard.set(key.rawValue, forKey: "key"); trigger = Trigger(); resetKeyState() }
     }
-    @Published var polish: Bool { didSet { UserDefaults.standard.set(polish, forKey: "polish") } }
+    /// S1-mini's style settings, chosen in the menu.
+    @Published var styling: String { didSet { UserDefaults.standard.set(styling, forKey: "styling") } }
+    @Published var lists: Bool { didSet { UserDefaults.standard.set(lists, forKey: "lists") } }
+    @Published var email: Bool { didSet { UserDefaults.standard.set(email, forKey: "email") } }
+    var style: Polish.Style { .init(styling: styling, lists: lists, email: email) }
     var onChange: (() -> Void)?
 
     let voice = Voice()
@@ -38,7 +42,9 @@ final class AppModel: ObservableObject {
     init() {
         let d = UserDefaults.standard
         key = TriggerKey(rawValue: d.string(forKey: "key") ?? "") ?? .leftControl
-        polish = d.object(forKey: "polish") as? Bool ?? true
+        styling = d.string(forKey: "styling") ?? "semi-formal"
+        lists = d.object(forKey: "lists") as? Bool ?? true
+        email = d.bool(forKey: "email")
     }
 
     func start() {
@@ -51,7 +57,7 @@ final class AppModel: ObservableObject {
         Task.detached(priority: .userInitiated) { [cleaner] in
             let failed: Bool
             do { try await cleaner.load(); failed = false; NSLog("VoicePad: S1-mini ready in %.1f s", Date().timeIntervalSince(t0)) } catch { failed = true; NSLog("VoicePad: S1-mini unavailable, plain text only: \(error)") }
-            await MainActor.run { self.cleanerDone = true; if failed { self.polish = false }; self.refreshPhase() }
+            await MainActor.run { self.cleanerDone = true; self.refreshPhase() }
         }
         installMonitors()
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.poll() }
@@ -84,7 +90,7 @@ final class AppModel: ObservableObject {
             keyDown = down
             act(down ? trigger.press(at: now) : trigger.release(at: now))
         case .keyDown where e.keyCode == 53: act(trigger.escape())
-        default: act(trigger.other())
+        default: act(trigger.other(at: now, click: e.type != .keyDown))
         }
     }
 
@@ -103,14 +109,14 @@ final class AppModel: ObservableObject {
         case .finish:
             let audio = voice.stop()
             phase = .thinking; pending += 1
-            let previous = queue, polish = polish
+            let previous = queue, style = style
             queue = Task { @MainActor [weak self] in
                 await previous?.value
                 guard let self else { return }
                 do {
                     let raw = try await self.voice.transcribe(audio)
                     let t = Date()
-                    let text = raw.isEmpty ? "" : polish ? try await self.cleaner.polish(raw) : Polish.basic(raw)
+                    let text = raw.isEmpty ? "" : try await self.cleaner.polish(raw, style: style)
                     NSLog("VoicePad: %d words, clean-up %.0f ms", Polish.tokens(raw).count, Date().timeIntervalSince(t) * 1000)
                     if !text.isEmpty { Insert.text(text); self.last = text; self.offerCopy(text) }
                 } catch { NSLog("VoicePad: \(error)"); NSSound.beep() }

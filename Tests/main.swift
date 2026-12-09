@@ -28,7 +28,7 @@ do {
     check(t.press(at: 0.3) == .start, "second tap starts")
     check(t.release(at: 0.4) == .none, "second release keeps recording")
     check(t.handsFree && t.recording, "hands-free")
-    check(t.other() == .none, "typing does not stop hands-free")
+    check(t.other(at: 0, click: false) == .none, "typing does not stop hands-free")
     check(t.press(at: 5) == .finish, "next press finishes")
     check(t.release(at: 5.1) == .none, "its release is ignored")
     check(!t.recording, "idle after hands-free")
@@ -50,12 +50,21 @@ do {
 do {
     var t = Trigger()
     _ = t.press(at: 0)
-    check(t.other() == .cancel, "other key while held cancels")
+    check(t.other(at: 0, click: false) == .cancel, "other key while held cancels")
     check(t.release(at: 2) == .none, "release after shortcut does nothing")
     _ = t.press(at: 3); _ = t.release(at: 3.1)
-    check(t.other() == .none, "key between taps")
+    check(t.other(at: 0, click: false) == .none, "key between taps")
     _ = t.press(at: 3.2)
     check(t.release(at: 3.3) == .cancel, "…breaks the double-tap")
+}
+// Once a hold is clearly a dictation, clicking into another window doesn't stop it; a key still does.
+do {
+    var t = Trigger()
+    _ = t.press(at: 0)
+    check(t.other(at: 0.5, click: true) == .none && t.recording, "click mid-dictation keeps recording")
+    check(t.other(at: 0.6, click: false) == .cancel, "a key mid-hold is a shortcut")
+    _ = t.press(at: 1)
+    check(t.other(at: 1.1, click: true) == .cancel, "an early click is ⌃-click / ⌥-click")
 }
 // Escape cancels any recording.
 do {
@@ -83,7 +92,10 @@ check(Polish.basic("is it done?") == "Is it done?", "keeps punctuation")
 check(Polish.basic("  ") == "", "blank stays blank")
 
 // S1-mini's input: the exact trained prompt, then the transcript lowercased and unpunctuated.
-check(Polish.head.hasPrefix("<|im_start|>system\nYou are a text normalizer") && Polish.head.hasSuffix("[Context: general]\n"), "prompt head")
+check(Polish.head(.init()).hasPrefix("<|im_start|>system\nYou are a text normalizer") &&
+      Polish.head(.init()).hasSuffix("<|im_start|>user\n[Styling: semi-formal] [Structure: lists] [Context: general]\n"), "prompt head")
+check(Polish.Style(styling: "formal", lists: false, email: true).control == "[Styling: formal] [Structure: prose] [Context: email]", "control line")
+check(Polish.Style(styling: "shouty").control.hasPrefix("[Styling: semi-formal]"), "only trained values are sent")
 check(Polish.tail("Hi, there. Sorry, Bob.") == "hi there sorry bob<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n", "tail: \(Polish.tail("Hi, there. Sorry, Bob."))")
 check(Polish.asr("Pi is 3.14, OK?") == "pi is 3.14 ok", "decimals survive")
 

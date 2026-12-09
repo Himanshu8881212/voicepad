@@ -25,6 +25,12 @@ extension View {
 
 struct MenuBarView: View {
     @ObservedObject var model: AppModel
+    static let styleHint = [
+        "casual": "lowercase, no apostrophes, your words as said",
+        "semi-casual": "Your phrasing, with I'm and I capitalized",
+        "semi-formal": "Standard written English. Contractions kept.",
+        "formal": "Written English, contractions expanded (I am, cannot).",
+    ]
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
@@ -61,13 +67,20 @@ struct MenuBarView: View {
                 }
             }.padding(12).glass(14)
 
-            Toggle(isOn: $model.polish) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Fix grammar").font(.system(size: 13, weight: .medium))
-                    Text("S1-mini by Superwhisper, on this Mac, removes um's and fixes self-corrections.").font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Style").font(.system(size: 13, weight: .medium))
+                    Spacer()
+                    Picker("Style", selection: $model.styling) {
+                        Text("Casual").tag("casual"); Text("Relaxed").tag("semi-casual")
+                        Text("Standard").tag("semi-formal"); Text("Formal").tag("formal")
+                    }.labelsHidden().fixedSize()
                 }
-            }.toggleStyle(.switch)
+                Text(Self.styleHint[model.styling] ?? "").font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Toggle("Bullet lists", isOn: $model.lists).toggleStyle(.switch).font(.system(size: 13, weight: .medium))
+                Toggle("Email layout", isOn: $model.email).toggleStyle(.switch).font(.system(size: 13, weight: .medium))
+            }
 
             if !model.last.isEmpty {
                 HStack(alignment: .top, spacing: 8) {

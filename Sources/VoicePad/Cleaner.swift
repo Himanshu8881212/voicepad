@@ -11,6 +11,7 @@ import Tokenizers
 actor Cleaner {
     private var model: ModelContainer?
     private var prefix: [KVCache] = []
+    private var prefixStyle = Polish.Style()
     private var stops: Set<Int> = []
 
     func load() async throws {
@@ -21,27 +22,37 @@ actor Cleaner {
         }
         Memory.cacheLimit = 64 << 20     // the GPU buffer pool; the weights themselves stay resident
         let model = try await LLMModelFactory.shared.loadContainer(from: dir, using: #huggingFaceTokenizerLoader())
-        (prefix, stops) = try await model.perform { (m: any LanguageModel, tok: any MLXLMCommon.Tokenizer) in
-            let cache = try m.newCache(parameters: nil)
-            let out = m(MLXArray(tok.encode(text: Polish.head, addSpecialTokens: false))[.newAxis], cache: cache)
-            eval(out); for c in cache { eval(c.innerState()) }
-            let ends = ["<|im_end|>", "<|endoftext|>"].compactMap { tok.convertTokenToId($0) } + [tok.eosTokenId].compactMap { $0 }
-            return (cache, Set(ends))
+        stops = await model.perform { (_: any LanguageModel, tok: any MLXLMCommon.Tokenizer) in
+            Set(["<|im_end|>", "<|endoftext|>"].compactMap { tok.convertTokenToId($0) } + [tok.eosTokenId].compactMap { $0 })
         }
         self.model = model
+        try await prefill(prefixStyle)
         _ = try await clean("warm up the kernels")
+    }
+
+    /// Runs the fixed prompt for `style` through the model once; dictations start from a copy of the result.
+    private func prefill(_ style: Polish.Style) async throws {
+        guard let model else { return }
+        prefix = try await model.perform { (m: any LanguageModel, tok: any MLXLMCommon.Tokenizer) in
+            let cache = try m.newCache(parameters: nil)
+            let out = m(MLXArray(tok.encode(text: Polish.head(style), addSpecialTokens: false))[.newAxis], cache: cache)
+            eval(out); for c in cache { eval(c.innerState()) }
+            return cache
+        }
+        prefixStyle = style
     }
 
     /// The GPU clocks down when idle; a tiny run while the user is still talking wakes it.
     func warmUp() async { _ = try? await clean("hi") }
 
     /// The whole dictation, in chunks of whole sentences.
-    func polish(_ raw: String) async throws -> String {
+    func polish(_ raw: String, style: Polish.Style = .init()) async throws -> String {
         guard Polish.isEnglish(raw) else { return Polish.basic(raw) }
+        if style != prefixStyle { try await prefill(style) }        // the menu changed: ~50 ms, once
         // A time budget, so a long dictation can never hang: past it, the rest is typed as Phonon heard it.
         let deadline = Date().addingTimeInterval(2.5)
         var parts: [String] = []
-        for chunk in Polish.chunks(raw) {
+        for chunk in Polish.chunks(raw, words: style.email ? 400 : 60) {     // an email is laid out as a whole
             parts.append(Date() < deadline ? try await clean(chunk) : Polish.basic(chunk))
         }
         return Polish.join(parts)

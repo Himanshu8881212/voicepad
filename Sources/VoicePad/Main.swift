@@ -42,15 +42,17 @@ func selfTest(_ path: String) {
     dispatchMain()      // model loading reports back on the main queue
 }
 
-/// `VoicePad --clean < lines.txt`: runs each line (a transcript) through the clean-up, with timings.
+/// `VoicePad --clean [styling] [prose] [email] < lines.txt`: runs each line (a transcript) through the clean-up, with timings.
 func cleanTest() {
-    let cleaner = Cleaner()
+    let cleaner = Cleaner(), args = CommandLine.arguments
+    let style = Polish.Style(styling: args.first { Polish.Style.stylings.contains($0) } ?? "semi-formal",
+                             lists: !args.contains("prose"), email: args.contains("email"))
     Task.detached {
         do {
             try await cleaner.load()
             while let raw = readLine(), !raw.isEmpty {
                 let t = Date()
-                let out = try await cleaner.polish(raw)
+                let out = try await cleaner.polish(raw, style: style)
                 print(String(format: "%4.0f ms | %@", Date().timeIntervalSince(t) * 1000, raw))
                 print(out.split(separator: "\n").map { "          " + $0 }.joined(separator: "\n"))
             }
@@ -131,8 +133,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 final class FloatingPanel: NSPanel {
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        level = .statusBar; isOpaque = false; backgroundColor = .clear; hasShadow = true
-        isReleasedWhenClosed = false; collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        level = .popUpMenu; isOpaque = false; backgroundColor = .clear; hasShadow = true
+        // Panels hide when their app deactivates by default: this one must stay over whatever app is in front,
+        // on every Space and over full-screen apps.
+        hidesOnDeactivate = false
+        isReleasedWhenClosed = false; collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
     }
     override var canBecomeKey: Bool { true }
 }

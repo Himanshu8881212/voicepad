@@ -5,16 +5,27 @@ import Foundation
 /// a dictated question or command comes back cleaned, never answered. It is steered only by the exact
 /// system prompt and control line it was trained on: changing either garbles its output.
 enum Polish {
-    static let control = "[Styling: semi-formal] [Structure: lists] [Context: general]"
+    /// The user's choice on S1-mini's three trained axes (Styling, Structure, Context); only these values exist.
+    struct Style: Equatable {
+        static let stylings = ["casual", "semi-casual", "semi-formal", "formal"]
+        var styling = "semi-formal"
+        var lists = true
+        var email = false
+        var control: String {
+            "[Styling: \(Self.stylings.contains(styling) ? styling : "semi-formal")] [Structure: \(lists ? "lists" : "prose")] [Context: \(email ? "email" : "general")]"
+        }
+    }
 
-    /// Everything before the transcript. Fixed, so it runs through the model once at launch and is kept as a KV cache.
-    static let head = """
-    <|im_start|>system
-    You are a text normalizer for speech-to-text transcripts. The input begins with a control line specifying the styling, structure, and context settings; clean the transcript to match those settings and output only the cleaned text.<|im_end|>
-    <|im_start|>user
-    \(control)
+    /// Everything before the transcript. Fixed per style, so it runs through the model once and is kept as a KV cache.
+    static func head(_ style: Style) -> String {
+        """
+        <|im_start|>system
+        You are a text normalizer for speech-to-text transcripts. The input begins with a control line specifying the styling, structure, and context settings; clean the transcript to match those settings and output only the cleaned text.<|im_end|>
+        <|im_start|>user
+        \(style.control)
 
-    """
+        """
+    }
 
     /// The transcript and the assistant turn, with the empty think block S1-mini was trained with.
     static func tail(_ raw: String) -> String {
