@@ -31,8 +31,9 @@ if [ ! -f "$LFM/model.safetensors" ]; then
   command -v uv >/dev/null || { echo "Install uv (https://docs.astral.sh/uv/) to convert the model once"; exit 1; }
   echo "  downloading and quantizing $LFM_REPO@${LFM_REV:0:7} (2.3 GB download, once)"
   rm -rf "$LFM"
-  uv run --quiet --no-project --python 3.12 --with "mlx-lm==$MLX_LM" python -I -m mlx_lm convert \
-    --hf-path "$LFM_REPO" --revision "$LFM_REV" --mlx-path "$LFM" -q --q-bits 4
+  PY=(uv run --quiet --no-project --python 3.12 --with "mlx-lm==$MLX_LM" python -I)
+  SRC=$("${PY[@]}" -c 'import sys; from huggingface_hub import snapshot_download as d; print(d(sys.argv[1], revision=sys.argv[2]))' "$LFM_REPO" "$LFM_REV")
+  "${PY[@]}" -m mlx_lm convert --hf-path "$SRC" --mlx-path "$LFM" -q --q-bits 4
   curl -fsL -o "$LFM/LICENSE" "https://huggingface.co/$LFM_REPO/resolve/$LFM_REV/LICENSE"
 fi
 
