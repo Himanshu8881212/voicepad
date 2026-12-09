@@ -25,89 +25,154 @@ extension View {
 
 struct MenuBarView: View {
     @ObservedObject var model: AppModel
-    static let styleHint = [
-        "casual": "lowercase, no apostrophes, your words as said",
-        "semi-casual": "Your phrasing, with I'm and I capitalized",
-        "semi-formal": "Standard written English. Contractions kept.",
-        "formal": "Written English, contractions expanded (I am, cannot).",
+
+    static let styles: [(tag: String, name: String, hint: String)] = [
+        ("casual", "Casual", "lowercase, no apostrophes, your words as said"),
+        ("semi-casual", "Relaxed", "Your phrasing, with I and I'm capitalized"),
+        ("semi-formal", "Standard", "Written English, contractions kept"),
+        ("formal", "Formal", "Contractions expanded: I am, cannot"),
     ]
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 40, height: 40)
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("VoicePad").font(.system(size: 17, weight: .bold, design: .rounded))
-                        Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
-                            .font(.system(size: 11, weight: .medium, design: .rounded)).foregroundStyle(.tertiary)
-                    }
-                    HStack(spacing: 6) {
-                        Circle().fill(dot).frame(width: 7, height: 7)
-                        Text(status).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: 16) {
+            header
+            if !model.permission { fix("Keyboard access", "Needed to hear the key and type", model.requestAccessibility) }
+            if !model.micAllowed { fix("Microphone", "Needed to hear you", model.requestMic) }
+            shortcut
+            if !model.last.isEmpty { last }
+            section("Writing") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Picker("Style", selection: $model.styling) {
+                        ForEach(Self.styles, id: \.tag) { Text($0.name).tag($0.tag) }
+                    }.pickerStyle(.segmented).labelsHidden().controlSize(.small)
+                    Text(Self.styles.first { $0.tag == model.styling }?.hint ?? "")
+                        .font(.system(size: 11)).foregroundStyle(.tertiary)
+                }.padding(.vertical, 8)
+                divider
+                row("Bullet lists") { Toggle("", isOn: $model.lists).labelsHidden() }
+                divider
+                row("Email layout") { Toggle("", isOn: $model.email).labelsHidden() }
             }
-
-            if !model.permission { fix("keyboard", "Keyboard access is off", model.requestAccessibility) }
-            if !model.micAllowed { fix("mic.slash", "Microphone is off", model.requestMic) }
-
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("Trigger key").font(.system(size: 13, weight: .semibold))
-                    Spacer()
+            section("General") {
+                row("Trigger key") {
                     Picker("Trigger key", selection: $model.key) {
                         ForEach(TriggerKey.allCases) { Text($0.name).tag($0) }
-                    }.labelsHidden().fixedSize()
+                    }.labelsHidden().fixedSize().buttonStyle(.borderless)
                 }
-                VStack(alignment: .leading, spacing: 4) {
-                    hint("hand.point.down.fill", "Hold to talk, release to type")
-                    hint("hand.tap.fill", "Double-tap for hands-free, tap to finish")
-                    hint("escape", "Esc cancels")
-                }
-            }.padding(12).glass(14)
-
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("Style").font(.system(size: 13, weight: .medium))
-                    Spacer()
-                    Picker("Style", selection: $model.styling) {
-                        Text("Casual").tag("casual"); Text("Relaxed").tag("semi-casual")
-                        Text("Standard").tag("semi-formal"); Text("Formal").tag("formal")
-                    }.labelsHidden().fixedSize()
-                }
-                Text(Self.styleHint[model.styling] ?? "").font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Toggle("Bullet lists", isOn: $model.lists).toggleStyle(.switch).font(.system(size: 13, weight: .medium))
-                Toggle("Email layout", isOn: $model.email).toggleStyle(.switch).font(.system(size: 13, weight: .medium))
+                divider
+                row("Open at login") { Toggle("", isOn: Binding(get: { model.loginEnabled }, set: { model.setLogin($0) })).labelsHidden() }
             }
-
-            if !model.last.isEmpty {
-                HStack(alignment: .top, spacing: 8) {
-                    Text(model.last).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(3)
-                        .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
-                    Button { model.copyLast() } label: { Image(systemName: "doc.on.doc") }
-                        .buttonStyle(.borderless).help("Copy the last dictation")
-                }.padding(10).glass(12)
-            }
-
             HStack {
-                Toggle("Open at login", isOn: Binding(get: { model.loginEnabled }, set: { model.setLogin($0) }))
-                    .toggleStyle(.checkbox).font(.system(size: 12))
+                Text("Phonon-2 · S1-mini by Superwhisper · on device").font(.system(size: 10.5)).foregroundStyle(.tertiary)
                 Spacer()
-                Button("Quit") { NSApp.terminate(nil) }.glassButton().controlSize(.small)
+                Button("Quit") { NSApp.terminate(nil) }.buttonStyle(.borderless).font(.system(size: 12)).foregroundStyle(.secondary)
+                    .keyboardShortcut("q")
             }
         }
-        .padding(18).frame(width: 340)
+        .toggleStyle(.switch).controlSize(.small)
+        .padding(18).frame(width: 312)
     }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("VoicePad").font(.system(size: 15, weight: .semibold))
+            Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+                .font(.system(size: 11)).foregroundStyle(.tertiary)
+            Spacer()
+            HStack(spacing: 6) {
+                Circle().fill(dot).frame(width: 6, height: 6)
+                Text(status).font(.system(size: 12)).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// The one thing to remember, set like a keycap.
+    private var shortcut: some View {
+        HStack(spacing: 14) {
+            Text(Self.glyph[model.key] ?? "")
+                .font(.system(size: model.key == .fn ? 15 : 20, weight: .regular, design: .rounded))
+                .frame(width: 44, height: 44)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.background.opacity(0.6)))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.primary.opacity(0.12)))
+                .shadow(color: .black.opacity(0.12), radius: 0.5, y: 1)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Hold \(model.key.name) to talk").font(.system(size: 13, weight: .medium))
+                Text(subtitle)
+                    .font(.system(size: 11.5)).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// Click anywhere on it to copy.
+    private var last: some View {
+        Button {
+            model.copyLast()
+        } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text("LAST DICTATION").font(.system(size: 10, weight: .semibold)).tracking(0.6).foregroundStyle(.tertiary)
+                    Spacer()
+                    Label(model.lastCopied ? "Copied" : "Copy", systemImage: model.lastCopied ? "checkmark" : "doc.on.doc")
+                        .font(.system(size: 10.5, weight: .medium)).foregroundStyle(model.lastCopied ? .green : .secondary)
+                        .labelStyle(.titleAndIcon)
+                }
+                Text(model.last).font(.system(size: 12.5)).foregroundStyle(.primary.opacity(0.85))
+                    .lineLimit(3).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(12).contentShape(Rectangle())
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.primary.opacity(0.045)))
+        }.buttonStyle(.plain).help("Copy the last dictation")
+    }
+
+    private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title.uppercased()).font(.system(size: 10, weight: .semibold)).tracking(0.6).foregroundStyle(.tertiary)
+                .padding(.leading, 2)
+            VStack(alignment: .leading, spacing: 0) { content() }
+                .padding(.horizontal, 12)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.primary.opacity(0.045)))
+        }
+    }
+    private func row<C: View>(_ title: String, @ViewBuilder _ control: () -> C) -> some View {
+        HStack { Text(title).font(.system(size: 13)); Spacer(minLength: 12); control() }.frame(height: 36)
+    }
+    private var divider: some View { Rectangle().fill(.primary.opacity(0.07)).frame(height: 1) }
+
+    private func fix(_ title: String, _ detail: String, _ action: @escaping () -> Void) -> some View {
+        HStack(spacing: 10) {
+            Circle().fill(.orange).frame(width: 6, height: 6)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.system(size: 13, weight: .medium))
+                Text(detail).font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Allow", action: action).glassButton(prominent: true).controlSize(.small)
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.orange.opacity(0.08)))
+    }
+
+    private var subtitle: String {
+        switch model.phase {
+        case .loading: "First launch prepares the voice model, about a minute"
+        case .failed(let why): why
+        default: "Double-tap for hands-free · Esc cancels"
+        }
+    }
+
+    static let glyph: [TriggerKey: String] = [
+        .leftControl: "⌃", .rightControl: "⌃", .leftOption: "⌥", .rightOption: "⌥",
+        .leftCommand: "⌘", .rightCommand: "⌘", .rightShift: "⇧", .fn: "fn",
+    ]
 
     private var status: String {
         switch model.phase {
-        case .loading: "Preparing voice model… (first launch: ~1 min)"
-        case .ready: model.permission && model.micAllowed ? "Ready · \(model.key.name)" : "Needs permission"
-        case .listening: model.handsFree ? "Listening, hands-free" : "Listening"
-        case .thinking: "Typing…"
-        case .failed(let s): s
+        case .loading: "Preparing"
+        case .ready: model.permission && model.micAllowed ? "Ready" : "Needs access"
+        case .listening: model.handsFree ? "Hands-free" : "Listening"
+        case .thinking: "Typing"
+        case .failed: "Unavailable"
         }
     }
     private var dot: Color {
@@ -118,18 +183,6 @@ struct MenuBarView: View {
         case .loading: .secondary
         case .failed: .orange
         }
-    }
-    private func hint(_ icon: String, _ text: String) -> some View {
-        Label { Text(text) } icon: { Image(systemName: icon).frame(width: 16) }
-            .font(.system(size: 12)).foregroundStyle(.secondary)
-    }
-    private func fix(_ icon: String, _ text: String, _ action: @escaping () -> Void) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon).foregroundStyle(.orange).frame(width: 18)
-            Text(text).font(.system(size: 13, weight: .medium))
-            Spacer()
-            Button("Allow", action: action).glassButton(prominent: true).controlSize(.small)
-        }.padding(10).glass(12, tint: .orange)
     }
 }
 

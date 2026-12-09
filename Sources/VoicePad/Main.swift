@@ -6,6 +6,9 @@ import SwiftUI
 struct VoicePadApp {
     static func main() {
         if CommandLine.arguments.contains("--clean") { cleanTest(); return }
+        if let i = CommandLine.arguments.firstIndex(of: "--render-menu"), i + 1 < CommandLine.arguments.count {
+            MainActor.assumeIsolated { renderMenu(to: CommandLine.arguments[i + 1]) }; return
+        }
         if let i = CommandLine.arguments.firstIndex(of: "--transcribe"), i + 1 < CommandLine.arguments.count {
             selfTest(CommandLine.arguments[i + 1]); return
         }
@@ -140,4 +143,15 @@ final class FloatingPanel: NSPanel {
         isReleasedWhenClosed = false; collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
     }
     override var canBecomeKey: Bool { true }
+}
+
+/// `VoicePad --render-menu out.png [dark]`: draws the menu panel to a PNG, for design work without clicking.
+@MainActor func renderMenu(to path: String) {
+    let dark = CommandLine.arguments.contains("dark")
+    let model = AppModel(); model.last = "Can you send me the quarterly numbers by Friday? I need them for the board meeting."
+    let view = MenuBarView(model: model).background(dark ? Color(white: 0.16) : Color(white: 0.96))
+        .environment(\.colorScheme, dark ? .dark : .light)
+    let r = ImageRenderer(content: view); r.scale = 2
+    guard let cg = r.cgImage, let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) else { exit(1) }
+    try? png.write(to: URL(fileURLWithPath: path)); exit(0)
 }

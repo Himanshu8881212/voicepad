@@ -13,7 +13,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var permission = AXIsProcessTrusted()
     @Published private(set) var micAllowed = Voice.micAllowed
     @Published private(set) var loginEnabled = SMAppService.mainApp.status == .enabled
-    @Published private(set) var last = ""
+    @Published var last = ""
     /// Shown as a Copy button in the pill for a few seconds after typing, in case the paste went nowhere
     /// (a dialog took focus, no text field was active).
     @Published private(set) var justTyped: String?
@@ -177,5 +177,11 @@ final class AppModel: ObservableObject {
         NSPasteboard.general.clearContents(); NSPasteboard.general.setString(t, forType: .string)
         justTyped = nil; onChange?()
     }
-    func copyLast() { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(last, forType: .string) }
+    /// True for a moment after copying from the menu, for the "Copied" confirmation.
+    @Published private(set) var lastCopied = false
+    func copyLast() {
+        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(last, forType: .string)
+        lastCopied = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.lastCopied = false }
+    }
 }
