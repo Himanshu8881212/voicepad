@@ -1,0 +1,42 @@
+name: CI
+on:
+  pull_request:
+    branches: [develop, test, main]
+  push:
+    branches: [develop, test]
+  workflow_call:
+jobs:
+  build:
+    runs-on: macos-26          # macOS 26 SDK, needed for Liquid Glass; Command Line Tools path only, no Xcode build
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Cache models and MLX kernels
+        uses: actions/cache@v4
+        with:
+          path: |
+            vendor/Phonon-2-CoreML/Phonon-2.mlpackage/Data/com.apple.CoreML/weights/weight.bin
+            vendor/S1-mini-4bit
+            vendor/mlx-metal
+          key: models-${{ hashFiles('vendor/Phonon-2-CoreML/SHA256SUMS', 'build.command') }}
+      - name: Signing certificate
+        env:
+          P12: ${{ secrets.VOICEPAD_SIGNING_P12 }}
+          PASSWORD: ${{ secrets.VOICEPAD_SIGNING_PASSWORD }}
+        if: env.P12 != ''
+        run: |
+          KC="$RUNNER_TEMP/signing.keychain-db"; KCPW=$(uuidgen)
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/id.p12"
+          security create-keychain -p "$KCPW" "$KC" && security unlock-keychain -p "$KCPW" "$KC" && security set-keychain-settings -t 21600 "$KC"
+          security import "$RUNNER_TEMP/id.p12" -k "$KC" -P "$PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KCPW" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/id.p12"
+          echo "VOICEPAD_SIGN_IDENTITY=VoicePad Signing" >> "$GITHUB_ENV"; echo "VOICEPAD_KEYCHAIN=$KC" >> "$GITHUB_ENV"
+      - name: Test and build
+        run: ./build.command
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VoicePad-dmg
+          path: build/*.dmg
+          retention-days: 14

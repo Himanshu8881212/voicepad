@@ -1,0 +1,25 @@
+name: Release
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  build:
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: VoicePad-dmg, path: dist }
+      - name: Publish a release when the version is new
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          V=$(grep -A1 CFBundleShortVersionString Info.plist | tail -1 | sed -E 's/.*<string>(.*)<\/string>.*/\1/')
+          if gh release view "v$V" >/dev/null 2>&1; then echo "v$V already released; bump the version in Info.plist to publish"; exit 0; fi
+          cp dist/VoicePad-$V.dmg dist/VoicePad.dmg
+          (cd dist && shasum -a 256 VoicePad.dmg > VoicePad.dmg.sha256)
+          gh release create "v$V" dist/VoicePad.dmg dist/VoicePad.dmg.sha256 --target "$GITHUB_SHA" --title "VoicePad $V" --generate-notes

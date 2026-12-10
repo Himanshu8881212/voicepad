@@ -1,0 +1,7 @@
+#!/bin/sh
+# Stand-in for Xcode's Metal compiler, which the Command Line Tools lack. SwiftPM asks it to compile MLX's
+# shaders; we write empty outputs and build.command ships the real kernels: the mlx.metallib that MLX itself
+# publishes (mlx-metal wheel) for the exact MLX core version mlx-swift wraps.
+out=""; mf=""; prev=""
+for a in "$@"; do case "$prev" in -o) out="$a";; -MF) mf="$a";; esac; prev="$a"; done
+[ -n "$out" ] && : > "$out"; [ -n "$mf" ] && echo "dependencies:" > "$mf"; exit 0
