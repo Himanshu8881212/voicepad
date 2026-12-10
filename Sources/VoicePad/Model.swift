@@ -70,7 +70,7 @@ final class AppModel: ObservableObject {
     var onChange: (() -> Void)?
 
     let voice = Voice()
-    private let cleaner = Cleaner()
+    let cleaner = Cleaner()
     let asker = Asker()
     private var voiceReady = false, cleanerDone = false
     private var s1Loaded = false, lfmLoaded = false
@@ -225,7 +225,6 @@ final class AppModel: ObservableObject {
     private func ask(_ spoken: String, selection: Selection) async throws {
         let intent = Ask.intent(spoken, selected: !selection.text.isEmpty)
         let me = NSFullUserName().split(separator: " ").first.map(String.init) ?? ""
-        let text = Ask.prompt(spoken, selection: selection.text, intent: intent, me: me, web: web)
         if !(await asker.loaded) { try await asker.load(); lfmLoaded = true }
         // Edits are as long as what they rewrite; answers are short, and shorter still when the Mac runs hot.
         let limit = intent == .edit ? min(4096, selection.text.count / 3 + 256) : hot ? 300 : 768
@@ -235,6 +234,7 @@ final class AppModel: ObservableObject {
         }
         webVia = nil
         let tools = intent == .edit ? [] : Tools.offer(spoken, selection: selection.text, web: web, today: Ask.day(Date()))
+        let text = Ask.prompt(spoken, selection: selection.text, intent: intent, me: me, web: web, tools: !tools.isEmpty)
         let box = Toolbox(web: web, searx: URL(string: searx.trimmingCharacters(in: .whitespaces)).flatMap { $0.scheme?.hasPrefix("http") == true ? $0 : nil },
                           pages: hot ? 1 : 3, onWeb: { via in DispatchQueue.main.async { self.webVia = via; self.onChange?() } })
         let t = Date()
@@ -275,6 +275,40 @@ final class AppModel: ObservableObject {
     func copyAnswer() { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(answer, forType: .string) }
     func insertAnswer(replacing: Bool) { card = false; onChange?(); Insert.text(answer, space: !replacing); last = answer }
     func undo() { Insert.press("z"); canUndo = false; onChange?() }
+
+    // MARK: Pads (CodePad)
+
+    /// Requests from other Pads apps over the local socket (docs/pads-protocol.md). They use the user's
+    /// style and web setting, and never touch the user's own Ask session.
+    func serve(_ method: String, _ params: [String: Any]) async throws -> [String: Any] {
+        func fail(_ s: String) -> NSError { NSError(domain: "VoicePad", code: 10, userInfo: [NSLocalizedDescriptionKey: s]) }
+        switch method {
+        case "transcribe":
+            guard let b64 = params["audio"] as? String, let data = Data(base64Encoded: b64) else { throw fail("audio: base64 of 16 kHz mono float32 little-endian samples") }
+            let audio = data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+            let raw = try await voice.transcribe(audio)
+            let style = await MainActor.run { Polish.Style(styling: styling, lists: true, email: false) }
+            let text = raw.isEmpty ? "" : try await cleaner.polish(raw, style: style)
+            return ["text": text, "raw": raw]
+        case "polish_prompt":
+            guard let text = params["text"] as? String else { throw fail("text missing") }
+            if !(await asker.loaded) { try await asker.load() }
+            let prompt = try await asker.ask(Ask.agentPrompt(text, context: params["context"] as? String ?? ""), session: false, maxTokens: 1024)
+            return ["prompt": prompt]
+        case "ask":
+            guard let q = params["question"] as? String else { throw fail("question missing") }
+            let context = params["context"] as? String ?? ""
+            let web = await MainActor.run { self.web }, searx = await MainActor.run { self.searx }
+            if !(await asker.loaded) { try await asker.load() }
+            let tools = Tools.offer(q, selection: context, web: web, today: Ask.day(Date()))
+            let box = Toolbox(web: web, searx: URL(string: searx), pages: 3)
+            let answer = try await asker.ask(Ask.prompt(q, selection: context, intent: .ask, web: web, tools: !tools.isEmpty), session: false, tools: tools,
+                                             run: { await box.run($0) }, maxTokens: 768)
+            return ["answer": answer]
+        default:
+            throw fail("unknown method \(method): transcribe, polish_prompt or ask")
+        }
+    }
 
     // MARK: Memory
 

@@ -16,7 +16,7 @@ enum Translate {
             do { return try await TranslationSession(installedSource: from, target: to).translate(text).targetText }
             catch { return "Translation failed: \(error.localizedDescription)" }
         case .supported:
-            return "The \(name(from)) → \(name(to)) language pack isn't on this Mac. Download it in System Settings → General → Language & Region → Translation Languages, then ask again."
+            return "Apple's \(name(from)) → \(name(to)) language pack isn't on this Mac, so translate it yourself, and add one short line saying the pack can be downloaded in System Settings → General → Language & Region → Translation Languages for better translations."
         default:
             return "Apple's translation doesn't support \(name(from)) to \(name(to))."
         }

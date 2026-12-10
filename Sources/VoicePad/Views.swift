@@ -72,8 +72,7 @@ struct MenuBarView: View {
                 Text("On device · Phonon-2 · S1-mini by Superwhisper · LFM3 by Liquid AI")
                     .font(.system(size: 10)).foregroundStyle(.tertiary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
-                Button("Quit") { NSApp.terminate(nil) }.buttonStyle(.borderless).font(.system(size: 12)).foregroundStyle(.secondary)
-                    .keyboardShortcut("q")
+                Button("Quit") { NSApp.terminate(nil) }.glassButton().controlSize(.small).keyboardShortcut("q")
             }
         }
         .toggleStyle(.switch).controlSize(.small)

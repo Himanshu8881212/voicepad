@@ -83,6 +83,7 @@ actor Asker {
             prompt = Tools.response(results) + Chat.reply
         }
         answer = Tools.strip(answer)
+        if answer.isEmpty, let last = notes.last { answer = "I couldn't finish that answer. What I found: \(last)" }
         (cache, used) = keep
         guard session else { return answer }
         let turn = Ask.Turn(user: user + (notes.isEmpty ? "" : "\n\n(Tools: " + notes.joined(separator: "; ") + ")"), answer: answer)

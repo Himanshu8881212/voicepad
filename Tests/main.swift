@@ -136,7 +136,7 @@ for (said, selected, want) in [
     ("how do I say thank you in Japanese", false, "ask"), ("write a tweet announcing our launch", false, "write"),
     ("what's 15 percent of 80", false, "ask"), ("tell my boss I'm sick today", false, "write"),
     ("Can you make this shorter?", true, "edit"), ("Could you explain this?", true, "ask"), ("can you tell me what this means", true, "ask"),
-    ("Okay, so, um, make it more polite.", true, "edit"), ("Please summarize.", true, "ask"), ("Can this be shorter?", true, "ask"),
+    ("Okay, so, um, make it more polite.", true, "edit"), ("translate good morning into French", false, "ask"), ("translate this to German", true, "edit"), ("Please summarize.", true, "ask"), ("Can this be shorter?", true, "ask"),
 ] { check(Ask.intent(said, selected: selected).rawValue == want, "intent: \(said) → \(want), got \(Ask.intent(said, selected: selected))") }
 let d = Date(timeIntervalSince1970: 1_797_000_000)
 check(Ask.prompt("Fix the spelling ", selection: "Teh cat", intent: .edit) == "Fix the spelling:\n\nTeh cat", "edit prompt")
@@ -144,7 +144,10 @@ check(Ask.history(.init(user: "Hi", answer: "Hello")) == "<|im_start|>user\nHi<|
 check(Ask.rebuild(summary: "", recent: []) == Chat.bos, "empty session")
 check(Ask.rebuild(summary: "- budget 4k", recent: []).contains("Notes from earlier in this conversation:\n- budget 4k"), "summary leads a rebuilt session")
 check(Ask.budget == 91_750, "35% of the context")
-check(Ask.prompt("what's this", selection: "", intent: .ask, today: d).contains("(Answer briefly. Today is \(Ask.day(d)).)"), "ask prompt carries the date")
+check(Ask.prompt("what's this", selection: "", intent: .ask, today: d).contains("(Answer briefly. Today is \(Ask.day(d))."), "ask prompt carries the date")
+check(Ask.prompt("what's this", selection: "", intent: .ask).contains("🌐"), "web off: point to web lookups instead of guessing")
+check(!Ask.prompt("what's this", selection: "", intent: .ask, web: true).contains("🌐"), "web on: no such note")
+check(Ask.prompt("what's 2 + 2", selection: "", intent: .ask, tools: true) == "what's 2 + 2", "with tools the request goes in bare")
 check(Ask.clip(String(repeating: "a", count: 100), max: 40).contains("60 characters cut"), "long selection keeps start and end")
 
 // calc: exact arithmetic; malformed input is an error, never a crash.
@@ -199,6 +202,8 @@ check(offered("how many days until Christmas") == ["calc", "now"], "dates get no
 check(offered("what is the capital of Peru").isEmpty, "a plain question gets no tools: \(offered("what is the capital of Peru"))")
 check(offered("what is the capital of Peru", web: true) == ["web_search", "fetch_page"], "with the web on, the web")
 check(offered("what does this mean", web: true, sel: "x").contains("define"), "meaning gets define")
+check(!offered("what does this mean", sel: "Ceci n'est pas une pipe.").contains("define"), "a sentence isn't looked up in the dictionary")
+check(offered("what's 100 US dollars in euros", web: true) == ["calc"], "currency goes to calc, not the web")
 check(!offered("what does this mean", web: true, sel: "x").contains("web_search"), "a question about the selection stays off the web")
 check(offered("translate this to French", sel: "Hello") == ["translate"], "translate")
 check(Tools.compact(.init(name: "web_search", args: ["query": "q"]), String(repeating: "x", count: 1000)).count < 340, "tool results stored compactly")

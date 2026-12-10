@@ -34,21 +34,32 @@ enum Ask {
                                 "explain", "summarize", "summarise", "summary", "define", "describe", "tell", "list", "compare", "count", "calculate", "convert"]
         let write: Set<String> = ["reply", "respond", "answer", "write", "draft", "compose", "email", "message", "text", "send", "say", "thank", "ask", "invite", "remind", "decline", "accept"]
         if first == "tell", w.count > 1, w[1] != "me" { return .write }      // "tell my boss I'm sick" vs "tell me why"
+        if first == "translate" { return selected ? .edit : .ask }           // "translate this" vs "translate good morning"
         if write.contains(first) { return .write }
         if ask.contains(first) { return .ask }
         return selected ? .edit : .write
     }
 
     /// The user's turn (without its chat markers): the request first, then the selection.
-    static func prompt(_ spoken: String, selection: String, intent: Intent, me: String = "", web: Bool = false, today: Date = Date()) -> String {
+    /// `tools`: tools are offered, so the request goes in bare (any note after it made LFM3 reason aloud
+    /// instead of calling them; the date is in the `now` tool's description).
+    static func prompt(_ spoken: String, selection: String, intent: Intent, me: String = "", web: Bool = false, tools: Bool = false, today: Date = Date()) -> String {
         let r = spoken.trimmingCharacters(in: .whitespacesAndNewlines)
         let s = clip(selection.trimmingCharacters(in: .whitespacesAndNewlines))
         let text = switch intent {
         case .edit: "\(r):\n\n\(s)"
         case .write: (s.isEmpty ? r : "\(r):\n\n\(s)") + "\n\n(Write only the message itself\(me.isEmpty ? "" : ", signed \(me) if it needs a sign-off").)"
+        case .ask where tools: s.isEmpty ? r : "\(r)\n\n\(s)"
         case .ask: (s.isEmpty ? r : "\(r)\n\n\(s)") + "\n\n(Answer briefly. Today is \(day(today)).\(web || !s.isEmpty ? "" : " If the answer depends on recent or changing facts, say you can't check them and that turning on web lookups 🌐 in VoicePad's menu would let you.")"
         }
         return text
+    }
+
+    /// For CodePad: a rough spoken request (and what the terminal shows) → a clear prompt for a coding agent.
+    static func agentPrompt(_ rough: String, context: String) -> String {
+        "Rewrite this spoken request as a clear, complete prompt for a coding agent. Keep every requirement and name; add none. Reply with only the prompt."
+            + "\n\nRequest: \(rough.trimmingCharacters(in: .whitespacesAndNewlines))"
+            + (context.isEmpty ? "" : "\n\nWhat the terminal shows:\n\(clip(context, max: 12_000))")
     }
 
     static func day(_ d: Date) -> String {

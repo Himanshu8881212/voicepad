@@ -28,7 +28,9 @@ struct Toolbox: Sendable {
                 return "error: \(error)"
             }
         case "now":
-            do { return try Now.run(op: a["op"] ?? "now", date: a["date"] ?? "today", other: a["other"] ?? "", days: Int(a["days"] ?? "") ?? 0) }
+            // A lone date may come as "other": it is the date to work from.
+            let op = a["op"] ?? "now", date = a["date"] ?? (op == "days_between" ? nil : a["other"]) ?? "today"
+            do { return try Now.run(op: op, date: date, other: a["other"] ?? "", days: Int(a["days"] ?? "") ?? 0) }
             catch { return "error: \(error)" }
         case "define": return Define.run(a["word"] ?? "")
         case "translate": return await Translate.run(a["text"] ?? "", to: a["to"] ?? "English")

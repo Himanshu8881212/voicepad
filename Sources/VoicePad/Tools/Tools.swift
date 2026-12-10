@@ -31,10 +31,14 @@ enum Tools {
         let dates = ["today", "date", "day", "days", "week", "weeks", "month", "months", "year", "time", "tomorrow", "yesterday",
                      "until", "ago", "weekday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "christmas"]
         if !w.isDisjoint(with: dates) { out.append(now(today)) }
-        if !w.isDisjoint(with: ["define", "definition", "meaning", "mean", "means", "spell", "spelling", "spelled", "word"]) { out.append(define) }
+        // A dictionary is for words: not for "what does this mean" about a selected sentence.
+        if !w.isDisjoint(with: ["define", "definition", "meaning", "mean", "means", "spell", "spelling", "spelled", "word"]),
+           Polish.tokens(selection).count <= 1 { out.append(define) }
         if w.contains("translate") || !w.isDisjoint(with: languages) { out.append(translate) }
-        // The web: for questions about the world, not about the selected text.
-        if web, selection.isEmpty || !w.isDisjoint(with: ["search", "look", "latest", "news", "current", "online", "web"]) {
+        // The web: for questions about the world, not about the selected text, and not for sums calc can do
+        // (currency included: calc fetches the day's rates itself).
+        let lookup = !w.isDisjoint(with: ["search", "look", "latest", "news", "current", "online", "web"])
+        if web, (selection.isEmpty && !out.contains(calc)) || lookup {
             out += [search, fetch]
         }
         return out

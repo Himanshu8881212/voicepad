@@ -20,8 +20,9 @@ struct VoicePadApp {
     }
 }
 
-/// `VoicePad.app/Contents/MacOS/VoicePad --transcribe clip.wav`: the whole voice → text path without the UI,
-/// with timings. Run by test-e2e.command on clips made with `say`.
+/// `VoicePad.app/Contents/MacOS/VoicePad --transcribe clip.wav [ask]`: the whole voice → text path without the
+/// UI, with timings; with `ask`, the transcript goes through Ask (no selection) instead of the clean-up.
+/// Run by test-e2e.command on clips made with `say`.
 func selfTest(_ path: String) {
     let voice = Voice(), cleaner = Cleaner()
     Task.detached {
@@ -36,8 +37,22 @@ func selfTest(_ path: String) {
             let audio = Array(UnsafeBufferPointer(start: buf.floatChannelData![0], count: Int(buf.frameLength)))
             let loaded: Error? = await withCheckedContinuation { c in voice.load { c.resume(returning: $0) } }
             if let loaded { throw loaded }
-            try await cleaner.load()
             var t = Date()
+            if CommandLine.arguments.contains("ask") {
+                let asker = Asker(); try await asker.load()
+                t = Date()
+                let raw = try await voice.transcribe(audio); let stt = Date().timeIntervalSince(t); t = Date()
+                let intent = Ask.intent(raw, selected: false)
+                let tools = Tools.offer(raw, selection: "", web: false, today: Ask.day(Date()))
+                let answer = try await asker.ask(Ask.prompt(raw, selection: "", intent: intent, tools: !tools.isEmpty), session: intent == .ask,
+                                                 tools: tools,
+                                                 run: { await Toolbox().run($0) }, maxTokens: 300)
+                print(String(format: "phonon %.0f ms | lfm3 %.0f ms | %@", stt * 1000, Date().timeIntervalSince(t) * 1000, intent.rawValue))
+                print("heard:  \(raw)"); print("answer: \(answer)")
+                exit(0)
+            }
+            try await cleaner.load()
+            t = Date()
             let raw = try await voice.transcribe(audio); let stt = Date().timeIntervalSince(t); t = Date()
             let clean = try await cleaner.polish(raw); let llm = Date().timeIntervalSince(t)
             print(String(format: "phonon %.0f ms | s1-mini %.0f ms", stt * 1000, llm * 1000))
@@ -87,12 +102,16 @@ func askEval(_ path: String) {
                 let web = expect.contains("web")
                 if !expect.contains("follow") { try await asker.newSession() }
                 let intent = Ask.intent(spoken, selected: !selection.isEmpty)
-                let text = Ask.prompt(spoken, selection: selection, intent: intent, me: "Sam", web: web)
                 let tools = intent == .edit ? [] : Tools.offer(spoken, selection: selection, web: web, today: Ask.day(Date()))
+                let text = Ask.prompt(spoken, selection: selection, intent: intent, me: "Sam", web: web, tools: !tools.isEmpty)
                 let box = Toolbox(web: web)
+                final class Log: @unchecked Sendable { var calls: [String] = [] }
+                let log = Log()
                 let limit = intent == .edit ? min(4096, selection.count / 3 + 256) : 768
                 let t = Date()
-                let answer = try await asker.ask(text, session: intent == .ask, tools: tools, run: { await box.run($0) }, maxTokens: limit)
+                let answer = try await asker.ask(text, session: intent == .ask, tools: tools, run: { c in
+                    let r = await box.run(c); log.calls.append(Tools.compact(c, r)); return r
+                }, maxTokens: limit)
                 let ms = Date().timeIntervalSince(t) * 1000; times.append(ms)
                 var why: [String] = []
                 for e in expect where !e.isEmpty && e != "web" && e != "follow" {
@@ -107,6 +126,7 @@ func askEval(_ path: String) {
                 if !why.isEmpty {
                     print("       " + why.joined(separator: ", "))
                     print("       → " + answer.replacingOccurrences(of: "\n", with: " ⏎ ").prefix(240))
+                    for c in log.calls { print("       tool: " + c.prefix(200)) }
                 }
             }
             let sorted = times.sorted()
@@ -165,6 +185,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var item: NSStatusItem?
     private let panel = FloatingPanel(key: true), pill = FloatingPanel(), cardPanel = FloatingPanel()
     private var outsideClick: Any?
+    private var pads: PadsServer?
 
     func applicationDidFinishLaunching(_ n: Notification) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength); self.item = item
@@ -177,6 +198,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         cardPanel.contentView = card
         model.onChange = { [weak self] in self?.refresh() }
         model.start()
+        let model = model
+        pads = PadsServer { method, params in try await model.serve(method, params) }
+        pads?.start()
         refresh()
         if !model.permission || !model.micAllowed { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.openPanel() } }
     }
@@ -240,6 +264,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.refreshDebug()
         panel.isVisible ? closePanel() : openPanel()
     }
+    func applicationWillTerminate(_ n: Notification) { pads?.stop() }
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows: Bool) -> Bool { openPanel(); return true }
 }
 
