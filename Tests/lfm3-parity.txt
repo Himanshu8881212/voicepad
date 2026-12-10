@@ -7,7 +7,7 @@
 # </think> tie exactly (both logits 23.0 in bf16) and the two runtimes break the tie differently. Swift stops;
 # Python goes on with "</think>" and repeats the answer. VoicePad treats </think> as a stop when thinking is off.
 #
-# Re-run: VOICEPAD_ASK_MODEL=vendor/LFM3-1.7B-4bit build/VoicePad.app/Contents/MacOS/VoicePad --ask < prompts
+# Re-run: VOICEPAD_ASK_MODEL=vendor/LFM3-1.7B-4bit build/VoicePad.app/Contents/MacOS/VoicePad --ask raw < prompts
 #         uv run --with mlx-vlm==0.8.4 python parity.py vendor/LFM3-1.7B-4bit prompts
 
 1. What is the capital of Australia?            template: same | answer: identical

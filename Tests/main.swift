@@ -120,5 +120,101 @@ check(Polish.isEnglish("Okay thanks"), "short text gets the benefit of the doubt
 check(Chat.bos + Chat.user(" Hi \n") + Chat.reply == "<|startoftext|><|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think></think>", "chat turn")
 check(Chat.system("Be brief.") == "<|im_start|>system\nBe brief.<|im_end|>\n", "system turn")
 
+check(Polish.isEmail(bundle: "com.apple.mail", window: ""), "Mail lays out emails")
+check(Polish.isEmail(bundle: "com.google.Chrome", window: "Inbox (3) - me@example.com - Gmail"), "Gmail tab")
+check(!Polish.isEmail(bundle: "com.tinyspeck.slackmacgap", window: "general"), "Slack does not")
+
+// Ask routing: where the answer goes, from the wording alone.
+for (said, selected, want) in [
+    ("make this more formal", true, "edit"), ("translate this to English", true, "edit"), ("fix the spelling", true, "edit"),
+    ("make it shorter", true, "edit"), ("turn this into a bullet list", true, "edit"), ("make it sound friendlier", true, "edit"),
+    ("rewrite this for a five year old", true, "edit"), ("summarize this", true, "ask"), ("what's the revenue growth", true, "ask"),
+    ("what does this mean", true, "ask"), ("is this grammatically correct", true, "ask"), ("how many items are in this list", true, "ask"),
+    ("reply saying yes but I'll be late", true, "write"), ("write a response declining politely", true, "write"),
+    ("draft an answer to this email agreeing to the plan", true, "write"), ("reply to my landlord saying the heating is broken", false, "write"),
+    ("write a thank you note to the team", false, "write"), ("what's the difference between affect and effect", false, "ask"),
+    ("how do I say thank you in Japanese", false, "ask"), ("write a tweet announcing our launch", false, "write"),
+    ("what's 15 percent of 80", false, "ask"), ("tell my boss I'm sick today", false, "write"),
+    ("Can you make this shorter?", true, "edit"), ("Could you explain this?", true, "ask"), ("can you tell me what this means", true, "ask"),
+    ("Okay, so, um, make it more polite.", true, "edit"), ("Please summarize.", true, "ask"), ("Can this be shorter?", true, "ask"),
+] { check(Ask.intent(said, selected: selected).rawValue == want, "intent: \(said) → \(want), got \(Ask.intent(said, selected: selected))") }
+let d = Date(timeIntervalSince1970: 1_797_000_000)
+check(Ask.prompt("Fix the spelling ", selection: "Teh cat", intent: .edit) == "Fix the spelling:\n\nTeh cat", "edit prompt")
+check(Ask.history(.init(user: "Hi", answer: "Hello")) == "<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think></think>Hello<|im_end|>\n", "history turn as the template renders it")
+check(Ask.rebuild(summary: "", recent: []) == Chat.bos, "empty session")
+check(Ask.rebuild(summary: "- budget 4k", recent: []).contains("Notes from earlier in this conversation:\n- budget 4k"), "summary leads a rebuilt session")
+check(Ask.budget == 91_750, "35% of the context")
+check(Ask.prompt("what's this", selection: "", intent: .ask, today: d).contains("(Answer briefly. Today is \(Ask.day(d)).)"), "ask prompt carries the date")
+check(Ask.clip(String(repeating: "a", count: 100), max: 40).contains("60 characters cut"), "long selection keeps start and end")
+
+// calc: exact arithmetic; malformed input is an error, never a crash.
+func calc(_ s: String, _ rates: Calc.Rates? = nil) -> String { (try? Calc.run(s, rates: rates).text) ?? "error" }
+check(calc("2 + 3 * 4") == "14", "precedence")
+check(calc("(2 + 3) * 4") == "20", "parentheses")
+check(calc("-3^2") == "-9" || calc("-3^2") == "9", "unary minus parses")
+check(calc("2^10") == "1,024", "power")
+check(calc("15% of 80") == "12", "x% of y")
+check(calc("1,250,000 / 4") == "312,500", "thousands separators")
+check(calc("3.5k * 2") == "7,000", "k suffix")
+check(calc("2 lakh + 1 crore") == "10,200,000", "lakh and crore")
+check(calc("1.5bn / 3") == "500,000,000", "bn suffix")
+check(calc("0.1 + 0.2") == "0.3", "decimals print cleanly")
+check(calc("10 / 4") == "2.5", "division")
+for bad in ["5 / ", "2 ++ 3 )", "", "abc", "(1 + 2", "1 / 0"] { check(calc(bad) == "error", "malformed: \(bad)") }
+check(calc("2 ++ 3") == "5", "unary plus")
+check(calc("5 km in miles").hasPrefix("5 km = 3.10"), "length")
+check(calc("100 f to c").contains("37.77"), "temperature")
+check(calc("2 GB in MB").contains("= 2,000 mb"), "data size")
+check(calc("3 hours in minutes").contains("= 180 minutes"), "time")
+check(calc("5 kg in lb").contains("= 11.02"), "mass")
+check(calc("5 kg in miles") == "error", "incompatible units")
+check(calc("100 usd in eur") == "error", "currency needs rates")
+let ecb = Calc.parseECB("<Cube time='2026-12-09'><Cube currency='USD' rate='1.0500'/><Cube currency='INR' rate='90.00'/></Cube>")
+check(ecb?.date == "2026-12-09" && ecb?.perEuro["USD"] == 1.05, "ECB XML")
+check(calc("105 usd in inr", ecb).hasPrefix("105 USD = 9,000 INR"), "currency through the euro: \(calc("105 usd in inr", ecb))")
+
+// now: date arithmetic through Calendar.
+var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "Europe/Berlin")!
+let t0 = try! Now.parse("2026-12-10", now: Date(), cal)
+check((try? Now.run(op: "weekday", date: "2026-12-10", calendar: cal)) == "Thursday 10 December 2026", "weekday")
+check((try? Now.run(op: "add", date: "2026-12-10", days: 30, calendar: cal)) == "Saturday 9 January 2027", "add days")
+check((try? Now.run(op: "days_between", date: "2026-12-10", other: "2026-12-25", calendar: cal))?.hasPrefix("15 days") == true, "days between")
+check((try? Now.run(op: "weekday", date: "tomorrow", now: t0, calendar: cal)) == "Friday 11 December 2026", "tomorrow")
+check((try? Now.run(op: "weekday", date: "next blue moon", calendar: cal)) == nil, "unreadable date is an error")
+check(Now.describe(t0, zone: cal.timeZone).contains("Europe/Berlin, UTC+01:00"), "time zone")
+
+// Tools: LFM3's call format, and which tools a request is offered.
+let callText = "Let me work that out.<tool_call>\n<function=calc>\n<parameter=expression>\n17.5% of 2340\n</parameter>\n</function>\n</tool_call>"
+check(Tools.calls(in: callText) == [Tools.Call(name: "calc", args: ["expression": "17.5% of 2340"])], "parses a call")
+check(Tools.calls(in: "<tool_call>\n<function=now>\n<parameter=op>\nadd\n</parameter>\n<parameter=days>\n30\n</parameter>\n</function>\n</tool_call>").first?.args == ["op": "add", "days": "30"], "two parameters")
+check(Tools.calls(in: "Canberra.").isEmpty, "no call")
+check(Tools.strip(callText) == "Let me work that out.", "call markup removed")
+check(Tools.response(["12"]) == "<|im_start|>tool\n<tool_response>\n12\n</tool_response><|im_end|>\n", "tool turn as the template writes it")
+check(Tools.system([Tools.calc]).hasPrefix("<|im_start|>system\n<tools>\n{\"name\": \"calc\""), "tools in the system turn")
+func offered(_ q: String, web: Bool = false, sel: String = "") -> [String] {
+    Tools.offer(q, selection: sel, web: web, today: "Thursday, 10 December 2026").compactMap { $0.firstMatch(of: try! Regex(#""name": "(\w+)""#))?[1].substring.map(String.init) }
+}
+check(offered("what's 17.5% of 2,340") == ["calc"], "maths gets calc")
+check(offered("how many days until Christmas") == ["calc", "now"], "dates get now")
+check(offered("what is the capital of Peru").isEmpty, "a plain question gets no tools: \(offered("what is the capital of Peru"))")
+check(offered("what is the capital of Peru", web: true) == ["web_search", "fetch_page"], "with the web on, the web")
+check(offered("what does this mean", web: true, sel: "x").contains("define"), "meaning gets define")
+check(!offered("what does this mean", web: true, sel: "x").contains("web_search"), "a question about the selection stays off the web")
+check(offered("translate this to French", sel: "Hello") == ["translate"], "translate")
+check(Tools.compact(.init(name: "web_search", args: ["query": "q"]), String(repeating: "x", count: 1000)).count < 340, "tool results stored compactly")
+
+// Web: parsing, tested on saved shapes of each service's answer.
+let ddg = #"<div class="result"><a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fa&amp;rut=x">Example <b>A</b></a><a class="result__snippet" href="x">First &amp; best</a></div>"#
+    + #"<a rel="nofollow" class="result__a" href="https://duckduckgo.com/y.js?ad=1">Ad</a>"#
+check(Web.parseDuckDuckGo(ddg) == [Web.Result(title: "Example A", url: "https://example.com/a", snippet: "First & best")], "DuckDuckGo results, ads skipped: \(Web.parseDuckDuckGo(ddg))")
+check(Web.parseDuckDuckGo("<html>rate limited</html>").isEmpty, "DuckDuckGo error page")
+let wiki = #"{"pages":[{"key":"Lima","title":"Lima","excerpt":"<span class=\"searchmatch\">Lima</span> is the capital","description":"Capital of Peru"}]}"#
+check(Web.parseWikipedia(wiki) == [Web.Result(title: "Lima", url: "https://en.wikipedia.org/wiki/Lima", snippet: "Capital of Peru. Lima is the capital")], "Wikipedia")
+check(Web.parseJSON(#"{"results":[{"url":"https://a.org","title":"A","description":"d"},{"url":"ftp://b"}]}"#, list: "results", title: "title", url: "url", snippet: "description").count == 1, "Marginalia/SearXNG JSON")
+let a1 = Web.Result(title: "A", url: "https://www.a.org/", snippet: ""), b1 = Web.Result(title: "B", url: "https://b.org", snippet: "")
+check(Web.merge([[a1, b1], [Web.Result(title: "A2", url: "http://a.org", snippet: "")]]).map(\.title) == ["A", "B"], "merged without duplicate URLs")
+let page = "<html><head><style>x{}</style><script>evil()</script></head><body><nav>Menu</nav><article><h1>Title</h1><p>One &amp; two.</p><p>Three&#33;</p></article><footer>©</footer></body></html>"
+check(Web.text(page) == "Title\nOne & two.\nThree!", "readable page text: \(Web.text(page).debugDescription)")
+
 if failures > 0 { print("\(failures) test(s) failed"); exit(1) }
 print("  core tests passed")

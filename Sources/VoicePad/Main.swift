@@ -1,11 +1,13 @@
 import AppKit
 import AVFoundation
+import MLX
 import SwiftUI
 
 @main
 struct VoicePadApp {
     static func main() {
         if CommandLine.arguments.contains("--clean") { cleanTest(); return }
+        if let i = CommandLine.arguments.firstIndex(of: "--eval"), i + 1 < CommandLine.arguments.count { askEval(CommandLine.arguments[i + 1]); return }
         if CommandLine.arguments.contains("--ask") { askTest(); return }
         if let i = CommandLine.arguments.firstIndex(of: "--render-menu"), i + 1 < CommandLine.arguments.count {
             MainActor.assumeIsolated { renderMenu(to: CommandLine.arguments[i + 1]) }; return
@@ -66,26 +68,91 @@ func cleanTest() {
     dispatchMain()
 }
 
-/// `VoicePad --ask < prompts.txt`: each line is a one-turn chat with LFM3 (greedy, thinking off); prints the
-/// answer with timings. Tests/lfm3-parity.txt holds the same prompts run through Python mlx-vlm.
-func askTest() {
+/// `VoicePad --ask --eval Tests/ask-cases.txt`: runs the eval cases (format in that file) through the same
+/// routing, prompts, tools and session as the app, and prints pass/fail and latency for each.
+func askEval(_ path: String) {
     let asker = Asker()
+    Task.detached {
+        do {
+            try await asker.load()
+            let lines = try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n").map(String.init)
+                .filter { !$0.hasPrefix("#") && !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            let long = "This report was written in Lisbon.\n" + String(repeating: "The committee reviewed the minutes and agreed to revisit the open items next quarter. ", count: 700) + "\nThe final figure is 7,342."
+            var passed = 0, times: [Double] = []
+            for line in lines {
+                let halves = line.components(separatedBy: " => ")
+                let parts = halves[0].replacingOccurrences(of: "\\n", with: "\n").components(separatedBy: " ||| ")
+                let selection = parts.count > 1 ? (parts[0] == "@long" ? long : parts[0]) : "", spoken = parts.last!
+                let expect = (halves.count > 1 ? halves[1] : "").split(separator: ";").map { String($0.drop { $0 == " " }) }
+                let web = expect.contains("web")
+                if !expect.contains("follow") { try await asker.newSession() }
+                let intent = Ask.intent(spoken, selected: !selection.isEmpty)
+                let text = Ask.prompt(spoken, selection: selection, intent: intent, me: "Sam", web: web)
+                let tools = intent == .edit ? [] : Tools.offer(spoken, selection: selection, web: web, today: Ask.day(Date()))
+                let box = Toolbox(web: web)
+                let limit = intent == .edit ? min(4096, selection.count / 3 + 256) : 768
+                let t = Date()
+                let answer = try await asker.ask(text, session: intent == .ask, tools: tools, run: { await box.run($0) }, maxTokens: limit)
+                let ms = Date().timeIntervalSince(t) * 1000; times.append(ms)
+                var why: [String] = []
+                for e in expect where !e.isEmpty && e != "web" && e != "follow" {
+                    if let route = Ask.Intent(rawValue: e) { if route != intent { why.append("routed to \(intent.rawValue), not \(e)") }; continue }
+                    let alts = e.dropFirst().split(separator: "|").map { $0.lowercased() }
+                    let hit = alts.contains { answer.lowercased().contains($0) }
+                    if e.hasPrefix("+"), !hit { why.append("missing \(e.dropFirst())") }
+                    if e.hasPrefix("-"), hit { why.append("contains \(e.dropFirst())") }
+                }
+                if why.isEmpty { passed += 1 }
+                print(String(format: "%@ %5.0f ms  %-5@ %@", why.isEmpty ? "PASS" : "FAIL", ms, intent.rawValue, String(halves[0].suffix(90))))
+                if !why.isEmpty {
+                    print("       " + why.joined(separator: ", "))
+                    print("       → " + answer.replacingOccurrences(of: "\n", with: " ⏎ ").prefix(240))
+                }
+            }
+            let sorted = times.sorted()
+            print(String(format: "\n%d / %d passed · median %.0f ms · slowest %.0f ms", passed, lines.count, sorted[sorted.count / 2], sorted.last ?? 0))
+        } catch { print("error: \(error)"); exit(1) }
+        exit(0)
+    }
+    dispatchMain()
+}
+
+/// `VoicePad --ask [raw|session] < cases.txt`: each line is `selection ||| spoken request` (or just the request)
+/// and runs the whole Ask path: routing, prompt, answer, with timings. `session` keeps one conversation across
+/// the lines (compacting as the app does); `raw` sends each line to LFM3 as a bare one-turn chat instead
+/// (Tests/lfm3-parity.txt compares those with Python mlx-vlm).
+func askTest() {
+    let asker = Asker(), args = CommandLine.arguments
+    let raw = args.contains("raw"), session = args.contains("session")
+    final class First: @unchecked Sendable { var at: Date? }
     Task.detached {
         do {
             var t = Date()
             try await asker.load()
             print(String(format: "loaded in %.1f s", Date().timeIntervalSince(t)))
-            while let line = readLine(), !line.isEmpty {
-                let q = line.replacingOccurrences(of: "\\n", with: "\n")
-                try await asker.reset()
+            var n = 0
+            while let line = readLine() {
+                if line.isEmpty || line.hasPrefix("#") { continue }
+                n += 1
+                let parts = line.replacingOccurrences(of: "\\n", with: "\n").components(separatedBy: " ||| ")
+                let selection = parts.count > 1 ? parts[0] : "", spoken = parts.last!
+                let intent = raw ? Ask.Intent.ask : Ask.intent(spoken, selected: !selection.isEmpty)
+                let text = raw ? spoken : Ask.prompt(spoken, selection: selection, intent: intent)
                 t = Date()
-                final class First: @unchecked Sendable { var at: Date? }
                 let first = First()
-                let answer = try await asker.reply(to: Chat.bos + Chat.user(q) + Chat.reply, maxTokens: 200) { _ in if first.at == nil { first.at = Date() } }
-                let total = Date().timeIntervalSince(t), n = await asker.count(answer)
-                print(String(format: "%4.0f ms first | %5.0f ms | %3.0f tok/s | %@", (first.at ?? Date()).timeIntervalSince(t) * 1000,
-                             total * 1000, Double(n) / total, line))
+                let answer = try await asker.ask(text, session: session, maxTokens: 300) { _ in if first.at == nil { first.at = Date() } }
+                let total = Date().timeIntervalSince(t), tokens = await asker.count(answer)
+                print(String(format: "%4.0f ms first | %5.0f ms | %3.0f tok/s | %@ | %@", (first.at ?? Date()).timeIntervalSince(t) * 1000,
+                             total * 1000, Double(tokens) / total, raw ? "raw" : intent.rawValue, String(line.prefix(140))))
                 print(answer.split(separator: "\n", omittingEmptySubsequences: false).map { "    " + $0 }.joined(separator: "\n"))
+                if session {
+                    let before = await asker.used
+                    t = Date()
+                    try await asker.compact()
+                    let after = await asker.used
+                    print(String(format: "    [turn %d · %d / %d tokens · GPU peak %.2f GB%@]", n, after, Ask.budget, Double(Memory.peakMemory) / 1e9,
+                                 after < before ? String(format: " · compacted from %d in %.1f s", before, Date().timeIntervalSince(t)) : ""))
+                }
             }
         } catch { print("error: \(error)"); exit(1) }
         exit(0)
@@ -96,7 +163,7 @@ func askTest() {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model = AppModel()
     private var item: NSStatusItem?
-    private let panel = FloatingPanel(), pill = FloatingPanel()
+    private let panel = FloatingPanel(key: true), pill = FloatingPanel(), cardPanel = FloatingPanel()
     private var outsideClick: Any?
 
     func applicationDidFinishLaunching(_ n: Notification) {
@@ -106,6 +173,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         host.sizingOptions = [.intrinsicContentSize]
         panel.contentView = host
         pill.contentView = NSHostingView(rootView: Pill(model: model))
+        let card = NSHostingView(rootView: AnswerCard(model: model)); card.sizingOptions = [.intrinsicContentSize]
+        cardPanel.contentView = card
         model.onChange = { [weak self] in self?.refresh() }
         model.start()
         refresh()
@@ -121,8 +190,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item?.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "VoicePad")
         item?.button?.appearsDisabled = model.phase == .loading
         let busy = model.phase == .listening || model.phase == .thinking
-        pill.ignoresMouseEvents = busy           // clickable only while it offers Copy
-        if busy || model.justTyped != nil { showPill() } else { pill.orderOut(nil) }
+        pill.ignoresMouseEvents = busy           // clickable only while it offers Copy, Undo or New
+        if busy || model.justTyped != nil || model.canUndo || model.card { showPill() } else { pill.orderOut(nil) }
+        if model.card { showCard() } else { cardPanel.orderOut(nil) }
         if panel.isVisible, let v = panel.contentView { place(v.fittingSize) }
     }
 
@@ -135,6 +205,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let size = v.fittingSize
         pill.setFrame(NSRect(x: area.midX - size.width / 2, y: area.minY + 24, width: size.width, height: size.height), display: true)
         pill.orderFrontRegardless()
+    }
+
+    /// Just above the pill, growing upward as the answer streams in.
+    private func showCard() {
+        guard let v = cardPanel.contentView else { return }
+        let size = v.fittingSize, base = pill.frame
+        cardPanel.setFrame(NSRect(x: base.midX - size.width / 2, y: base.maxY + 10, width: size.width, height: size.height), display: true)
+        cardPanel.orderFrontRegardless()
     }
 
     private func openPanel() {
@@ -156,13 +234,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let x = min(max(bar.frame.midX - size.width / 2, area.minX + 8), area.maxX - size.width - 8)
         panel.setFrame(NSRect(x: x, y: bar.frame.minY - 6 - size.height, width: size.width, height: size.height), display: true)
     }
-    @objc private func togglePanel() { panel.isVisible ? closePanel() : openPanel() }
+    /// ⌥-click shows the debug line (memory, models, session tokens).
+    @objc private func togglePanel() {
+        if NSEvent.modifierFlags.contains(.option) { model.debug.toggle() }
+        model.refreshDebug()
+        panel.isVisible ? closePanel() : openPanel()
+    }
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows: Bool) -> Bool { openPanel(); return true }
 }
 
 /// Borderless, never steals focus from the app being dictated into, visible on every Space.
+/// Only the menu panel takes keyboard focus: the pill and the card must leave it with the app they paste into.
 final class FloatingPanel: NSPanel {
-    init() {
+    private let key: Bool
+    init(key: Bool = false) {
+        self.key = key
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         level = .popUpMenu; isOpaque = false; backgroundColor = .clear; hasShadow = true
         // Panels hide when their app deactivates by default: this one must stay over whatever app is in front,
@@ -170,7 +256,7 @@ final class FloatingPanel: NSPanel {
         hidesOnDeactivate = false
         isReleasedWhenClosed = false; collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
     }
-    override var canBecomeKey: Bool { true }
+    override var canBecomeKey: Bool { key }
 }
 
 /// `VoicePad --render-menu out.png [dark]`: draws the menu panel to a PNG, for design work without clicking.

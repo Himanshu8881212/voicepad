@@ -19,7 +19,7 @@ METAL_URL=https://files.pythonhosted.org/packages/e7/a3/d8420d6f61fb704fd14be453
 METAL_SHA=b63657c86bcdce634536717b2415464da7b944ef09134cb96e90b3dc8ad043eb
 
 echo "› Tests"
-xcrun swiftc -swift-version 5 -sdk "$SDK" -target "$TARGET" Sources/VoicePad/Trigger.swift Sources/VoicePad/Polish.swift Sources/VoicePad/Ask.swift Tests/main.swift -o "$OUT/tests"
+xcrun swiftc -swift-version 5 -sdk "$SDK" -target "$TARGET" Sources/VoicePad/Trigger.swift Sources/VoicePad/Polish.swift Sources/VoicePad/Ask.swift Sources/VoicePad/Tools/Calc.swift Sources/VoicePad/Tools/Now.swift Sources/VoicePad/Tools/Tools.swift Sources/VoicePad/Tools/Web.swift Tests/main.swift -o "$OUT/tests"
 "$OUT/tests"
 
 echo "› Phonon-2 (speech to text)"

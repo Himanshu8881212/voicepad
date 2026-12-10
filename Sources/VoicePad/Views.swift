@@ -27,81 +27,119 @@ struct MenuBarView: View {
     @ObservedObject var model: AppModel
 
     static let styles: [(tag: String, name: String, hint: String)] = [
-        ("casual", "Casual", "lowercase, no apostrophes, your words as said"),
+        ("casual", "Casual", "lowercase, your words as said"),
         ("semi-casual", "Relaxed", "Your phrasing, with I and I'm capitalized"),
         ("semi-formal", "Standard", "Written English, contractions kept"),
         ("formal", "Formal", "Contractions expanded: I am, cannot"),
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             header
-            if !model.permission { fix("Keyboard access", "Needed to hear the key and type", model.requestAccessibility) }
+            if !model.permission { fix("Keyboard access", "Needed to hear the keys and type", model.requestAccessibility) }
             if !model.micAllowed { fix("Microphone", "Needed to hear you", model.requestMic) }
-            shortcut
+            keys
             if !model.last.isEmpty { last }
-            section("Writing") {
-                VStack(alignment: .leading, spacing: 6) {
+            section("Writing style") {
+                VStack(alignment: .leading, spacing: 7) {
                     Picker("Style", selection: $model.styling) {
                         ForEach(Self.styles, id: \.tag) { Text($0.name).tag($0.tag) }
                     }.pickerStyle(.segmented).labelsHidden().controlSize(.small)
                     Text(Self.styles.first { $0.tag == model.styling }?.hint ?? "")
-                        .font(.system(size: 11)).foregroundStyle(.tertiary)
-                }.padding(.vertical, 8)
-                divider
-                row("Bullet lists", "Three or more spoken items become a list") { Toggle("", isOn: $model.lists).labelsHidden() }
-                divider
-                row("Email layout", "Greeting, body and sign-off on their own lines") { Toggle("", isOn: $model.email).labelsHidden() }
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text("Spoken lists become bullet points. In Mail and webmail, greeting, body and sign-off get their own lines.")
+                        .font(.system(size: 11)).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
+                }.padding(.vertical, 10)
             }
-            section("General") {
-                row("Trigger key") {
-                    Picker("Trigger key", selection: $model.key) {
-                        ForEach(TriggerKey.allCases) { Text($0.name).tag($0) }
-                    }.labelsHidden().fixedSize().buttonStyle(.borderless)
+            section("Ask") {
+                row("Web lookups 🌐", model.web ? "Searches Wikipedia and DuckDuckGo when a question needs it" : "Off: nothing leaves this Mac") {
+                    Toggle("", isOn: $model.web).labelsHidden()
+                }
+                if model.web {
+                    TextField("Your SearXNG server (optional)", text: $model.searx)
+                        .textFieldStyle(.roundedBorder).font(.system(size: 11.5)).controlSize(.small).padding(.bottom, 10)
                 }
                 divider
+                row("Keep models ready", "Instant answers · about 1 GB more memory") { Toggle("", isOn: $model.keepReady).labelsHidden() }
+            }
+            section("General") {
                 row("Open at login") { Toggle("", isOn: Binding(get: { model.loginEnabled }, set: { model.setLogin($0) })).labelsHidden() }
             }
-            HStack {
-                Text("Phonon-2 · S1-mini by Superwhisper · on device").font(.system(size: 10.5)).foregroundStyle(.tertiary)
-                Spacer()
+            if model.debug, !model.debugLine.isEmpty {
+                Text(model.debugLine).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(.secondary).textSelection(.enabled)
+            }
+            HStack(alignment: .firstTextBaseline) {
+                Text("On device · Phonon-2 · S1-mini by Superwhisper · LFM3 by Liquid AI")
+                    .font(.system(size: 10)).foregroundStyle(.tertiary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
                 Button("Quit") { NSApp.terminate(nil) }.buttonStyle(.borderless).font(.system(size: 12)).foregroundStyle(.secondary)
                     .keyboardShortcut("q")
             }
         }
         .toggleStyle(.switch).controlSize(.small)
-        .padding(18).frame(width: 312)
+        .padding(18).frame(width: 330)
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text("VoicePad").font(.system(size: 15, weight: .semibold))
-            Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
-                .font(.system(size: 11)).foregroundStyle(.tertiary)
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: "waveform").font(.system(size: 13, weight: .semibold))
+                .frame(width: 26, height: 26)
+                .background(Circle().fill(.primary.opacity(0.07)))
+            VStack(alignment: .leading, spacing: 0) {
+                Text("VoicePad").font(.system(size: 14, weight: .semibold))
+                Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
+                    .font(.system(size: 10.5)).foregroundStyle(.tertiary)
+            }
             Spacer()
             HStack(spacing: 6) {
                 Circle().fill(dot).frame(width: 6, height: 6)
-                Text(status).font(.system(size: 12)).foregroundStyle(.secondary)
+                Text(status).font(.system(size: 11.5, weight: .medium)).foregroundStyle(.secondary)
             }
+            .padding(.horizontal, 9).padding(.vertical, 4)
+            .background(Capsule().fill(.primary.opacity(0.05)))
         }
     }
 
-    /// The one thing to remember, set like a keycap.
-    private var shortcut: some View {
-        HStack(spacing: 14) {
-            Text(Self.glyph[model.key] ?? "")
-                .font(.system(size: model.key == .fn ? 15 : 20, weight: .regular, design: .rounded))
-                .frame(width: 44, height: 44)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.background.opacity(0.6)))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.primary.opacity(0.12)))
-                .shadow(color: .black.opacity(0.12), radius: 0.5, y: 1)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Hold \(model.key.name) to talk").font(.system(size: 13, weight: .medium))
-                Text(subtitle)
-                    .font(.system(size: 11.5)).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
+    /// The two things to remember, each set like a keycap, with its key chosen right there.
+    private var keys: some View {
+        VStack(spacing: 0) {
+            keyRow(model.key, "Dictate", loading ?? "Hold to talk · double-tap for hands-free",
+                   selection: $model.key, excluding: model.askKey)
+            divider.padding(.leading, 56)
+            keyRow(model.askKey, "Ask", "Hold to ask or write. Select text first to edit it or ask about it",
+                   selection: $model.askKey, excluding: model.key)
         }
+        .padding(.horizontal, 12)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.primary.opacity(0.045)))
+    }
+
+    private var loading: String? {
+        switch model.phase {
+        case .loading: "First launch prepares the voice model, about a minute"
+        case .failed(let why): why
+        default: nil
+        }
+    }
+
+    private func keyRow(_ key: TriggerKey, _ title: String, _ detail: String, selection: Binding<TriggerKey>, excluding other: TriggerKey) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text(Self.glyph[key] ?? "")
+                .font(.system(size: key == .fn ? 13 : 18, weight: .regular, design: .rounded))
+                .frame(width: 36, height: 36)
+                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.background.opacity(0.7)))
+                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.primary.opacity(0.12)))
+                .shadow(color: .black.opacity(0.12), radius: 0.5, y: 1)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(title).font(.system(size: 13, weight: .semibold))
+                    Spacer(minLength: 4)
+                    Picker(title, selection: selection) {
+                        ForEach(TriggerKey.allCases.filter { $0 != other }) { Text($0.name).tag($0) }
+                    }.labelsHidden().fixedSize().buttonStyle(.borderless).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                }
+                Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }.padding(.vertical, 10)
     }
 
     /// Click anywhere on it to copy.
@@ -111,7 +149,7 @@ struct MenuBarView: View {
         } label: {
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
-                    Text("LAST DICTATION").font(.system(size: 10, weight: .semibold)).tracking(0.6).foregroundStyle(.tertiary)
+                    Text("LAST").font(.system(size: 10, weight: .semibold)).tracking(0.6).foregroundStyle(.tertiary)
                     Spacer()
                     Label(model.lastCopied ? "Copied" : "Copy", systemImage: model.lastCopied ? "checkmark" : "doc.on.doc")
                         .font(.system(size: 10.5, weight: .medium)).foregroundStyle(model.lastCopied ? .green : .secondary)
@@ -122,7 +160,7 @@ struct MenuBarView: View {
             }
             .padding(12).contentShape(Rectangle())
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.primary.opacity(0.045)))
-        }.buttonStyle(.plain).help("Copy the last dictation")
+        }.buttonStyle(.plain).help("Copy the last text VoicePad typed")
     }
 
     private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
@@ -159,14 +197,6 @@ struct MenuBarView: View {
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.orange.opacity(0.08)))
     }
 
-    private var subtitle: String {
-        switch model.phase {
-        case .loading: "First launch prepares the voice model, about a minute"
-        case .failed(let why): why
-        default: "Double-tap for hands-free · Esc cancels"
-        }
-    }
-
     static let glyph: [TriggerKey: String] = [
         .leftControl: "⌃", .rightControl: "⌃", .leftOption: "⌥", .rightOption: "⌥",
         .leftCommand: "⌘", .rightCommand: "⌘", .rightShift: "⇧", .fn: "fn",
@@ -177,14 +207,14 @@ struct MenuBarView: View {
         case .loading: "Preparing"
         case .ready: model.permission && model.micAllowed ? "Ready" : "Needs access"
         case .listening: model.handsFree ? "Hands-free" : "Listening"
-        case .thinking: "Typing"
+        case .thinking: model.mode == .ask ? "Thinking" : "Typing"
         case .failed: "Unavailable"
         }
     }
     private var dot: Color {
         switch model.phase {
         case .ready: model.permission && model.micAllowed ? .green : .orange
-        case .listening: .red
+        case .listening: model.mode == .ask ? .purple : .red
         case .thinking: .blue
         case .loading: .secondary
         case .failed: .orange
@@ -192,39 +222,69 @@ struct MenuBarView: View {
     }
 }
 
-// MARK: - The pill at the bottom of the screen while listening and typing
+// MARK: - The pill at the bottom of the screen
 
 struct Pill: View {
     @ObservedObject var model: AppModel
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             switch model.phase {
             case .listening:
-                Circle().fill(.red).frame(width: 8, height: 8)
+                if model.mode == .ask {
+                    Image(systemName: "sparkle").font(.system(size: 11, weight: .bold)).foregroundStyle(.purple)
+                } else {
+                    Circle().fill(.red).frame(width: 8, height: 8)
+                }
                 TimelineView(.animation) { _ in Meter(level: model.voice.level) }
             case .thinking:
                 ProgressView().controlSize(.small)
+                if model.mode == .ask {
+                    // Where a web lookup went, so the user knows their question left the Mac and to whom.
+                    Text(model.webVia.map { "🌐 \($0)" } ?? "Thinking").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                }
             default:
-                if model.justTyped != nil {
-                    Button { model.copyJustTyped() } label: {
-                        HStack(spacing: 7) {
-                            // Shrinks to nothing as the button's time runs out; afterwards, copy from the menu bar.
-                            TimelineView(.animation) { t in
-                                let left = max(0, model.copyUntil.timeIntervalSince(t.date) / AppModel.copyWindow)
-                                ZStack {
-                                    Circle().stroke(.secondary.opacity(0.25), lineWidth: 2)
-                                    Circle().trim(from: 0, to: left).stroke(.primary, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                                        .rotationEffect(.degrees(-90))
-                                }.frame(width: 14, height: 14).opacity(0.4 + 0.6 * left)
-                            }
-                            Label("Copy", systemImage: "doc.on.doc").font(.system(size: 12, weight: .semibold))
+                if model.canUndo {
+                    timed("Undo", "arrow.uturn.backward", help: "Put back the text that was there before", model.undo)
+                } else if model.justTyped != nil {
+                    timed("Copy", "doc.on.doc", help: "Copy what was just typed. Later: menu bar icon → Last", model.copyJustTyped)
+                }
+                if model.card && model.hasSession {
+                    Button(action: model.newSession) {
+                        HStack(spacing: 6) {
+                            Ring(fill: model.sessionFill, fading: false)
+                            Text("New").font(.system(size: 12, weight: .semibold))
                         }
-                    }.buttonStyle(.plain).help("Copy what was just typed. Later: menu bar icon → last dictation")
+                    }.buttonStyle(.plain)
+                        .help("Start a new conversation. The ring shows how much of this one the model can still hold")
                 }
             }
         }
         .padding(.horizontal, 14).frame(height: 34).glass(17)
         .fixedSize()
+    }
+
+    /// A button whose ring runs out with the time it stays.
+    private func timed(_ title: String, _ icon: String, help: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                TimelineView(.animation) { t in
+                    Ring(fill: max(0, model.copyUntil.timeIntervalSince(t.date) / AppModel.copyWindow), fading: true)
+                }
+                Label(title, systemImage: icon).font(.system(size: 12, weight: .semibold))
+            }
+        }.buttonStyle(.plain).help(help)
+    }
+}
+
+private struct Ring: View {
+    let fill: Double
+    let fading: Bool
+    var body: some View {
+        ZStack {
+            Circle().stroke(.secondary.opacity(0.25), lineWidth: 2)
+            Circle().trim(from: 0, to: min(1, fill)).stroke(fill > 0.8 && !fading ? Color.orange : .primary, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }.frame(width: 14, height: 14).opacity(fading ? 0.4 + 0.6 * fill : 1)
     }
 }
 
@@ -239,5 +299,46 @@ private struct Meter: View {
             }
         }
         .frame(height: 20).animation(.easeOut(duration: 0.08), value: level)
+    }
+}
+
+// MARK: - The answer card, above the pill
+
+struct AnswerCard: View {
+    @ObservedObject var model: AppModel
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "sparkle").font(.system(size: 10, weight: .bold)).foregroundStyle(.purple)
+                Text(model.question).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(2)
+                if let via = model.webVia { Text("🌐 \(via)").font(.system(size: 10.5)).foregroundStyle(.tertiary).lineLimit(1) }
+                Spacer(minLength: 8)
+                Button(action: model.dismissCard) { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
+                    .buttonStyle(.plain).foregroundStyle(.tertiary).help("Close (Esc)")
+            }
+            ScrollView {
+                Text(markdown(model.answer.isEmpty && model.answering ? "…" : model.answer))
+                    .font(.system(size: 13.5)).lineSpacing(2).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }.frame(maxHeight: 320).fixedSize(horizontal: false, vertical: true)
+            if !model.answering {
+                HStack(spacing: 8) {
+                    action("Copy", "doc.on.doc", model.copyAnswer)
+                    action("Insert", "text.cursor") { model.insertAnswer(replacing: false) }
+                    if model.replaceable { action("Replace", "arrow.left.arrow.right") { model.insertAnswer(replacing: true) } }
+                    Spacer()
+                }
+            }
+        }
+        .padding(16).frame(width: 460).glass(20)
+    }
+
+    private func action(_ title: String, _ icon: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) { Label(title, systemImage: icon).font(.system(size: 12, weight: .medium)) }
+            .glassButton().controlSize(.small)
+    }
+
+    private func markdown(_ s: String) -> AttributedString {
+        (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
     }
 }

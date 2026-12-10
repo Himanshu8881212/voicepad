@@ -7,34 +7,46 @@ import Carbon
 /// clipboard is put back afterwards, and the text is marked transient so clipboard managers skip it.
 enum Insert {
     private static let source = CGEventSource(stateID: .combinedSessionState)
+    /// Tags VoicePad's own keystrokes, so the key monitor doesn't take its ⌘C for the user typing.
+    static let mark: Int64 = 0x564F_4943
 
-    static func text(_ s: String) {
+    /// `space`: add a space when the caret follows a word. Off when the text replaces a selection.
+    static func text(_ s: String, space: Bool = true) {
         guard !s.isEmpty else { return }
-        let text = needsSpace() ? " " + s : s
+        let text = space && needsSpace() ? " " + s : s
         let pb = NSPasteboard.general
-        let saved: [NSPasteboardItem] = (pb.pasteboardItems ?? []).map { item in
-            let copy = NSPasteboardItem()
-            for type in item.types { if let d = item.data(forType: type) { copy.setData(d, forType: type) } }
-            return copy
-        }
+        let saved = save(pb)
         pb.clearContents()
         pb.setString(text, forType: .string)
         pb.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
         let mine = pb.changeCount
-        pressPaste()
+        press("v")
         // The target reads the clipboard when it handles ⌘V; give slow apps (Electron, web views) time first.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             guard pb.changeCount == mine else { return }          // someone copied since: leave theirs alone
-            pb.clearContents()
-            if !saved.isEmpty { pb.writeObjects(saved) }
+            restore(saved, to: pb)
         }
     }
 
-    private static func pressPaste() {
-        let v = keyCode(typing: "v")
+    static func save(_ pb: NSPasteboard) -> [NSPasteboardItem] {
+        (pb.pasteboardItems ?? []).map { item in
+            let copy = NSPasteboardItem()
+            for type in item.types { if let d = item.data(forType: type) { copy.setData(d, forType: type) } }
+            return copy
+        }
+    }
+    static func restore(_ saved: [NSPasteboardItem], to pb: NSPasteboard) {
+        pb.clearContents()
+        if !saved.isEmpty { pb.writeObjects(saved) }
+    }
+
+    /// ⌘ plus the key that types `char` (v to paste, c to copy, z to undo).
+    static func press(_ char: Character) {
+        let key = keyCode(typing: char)
         for down in [true, false] {
-            guard let e = CGEvent(keyboardEventSource: source, virtualKey: v, keyDown: down) else { return }
+            guard let e = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: down) else { return }
             e.flags = .maskCommand            // explicit: a trigger key still held must not turn ⌘V into ⌃⌘V
+            e.setIntegerValueField(.eventSourceUserData, value: mark)
             e.post(tap: .cghidEventTap)
         }
     }

@@ -4,7 +4,7 @@ import PackageDescription
 
 let package = Package(
     name: "VoicePad",
-    platforms: [.macOS(.v15)],
+    platforms: [.macOS("26.0")],
     dependencies: [
         .package(url: "https://github.com/ml-explore/mlx-swift-lm", exact: "3.33.0"),
         .package(url: "https://github.com/huggingface/swift-transformers", .upToNextMinor(from: "1.4.0")),
