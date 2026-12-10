@@ -96,8 +96,8 @@ check(Polish.head(.init()).hasPrefix("<|im_start|>system\nYou are a text normali
       Polish.head(.init()).hasSuffix("<|im_start|>user\n[Styling: semi-formal] [Structure: lists] [Context: general]\n"), "prompt head")
 check(Polish.Style(styling: "formal", lists: false, email: true).control == "[Styling: formal] [Structure: prose] [Context: email]", "control line")
 check(Polish.Style(styling: "shouty").control.hasPrefix("[Styling: semi-formal]"), "only trained values are sent")
-check(Polish.tail("Hi, there. Sorry, Bob.") == "hi there sorry bob<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n", "tail: \(Polish.tail("Hi, there. Sorry, Bob."))")
-check(Polish.asr("Pi is 3.14, OK?") == "pi is 3.14 ok", "decimals survive")
+check(Polish.tail("Hi, there. Sorry, Bob.") == "Hi, there Sorry, Bob<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n", "tail: \(Polish.tail("Hi, there. Sorry, Bob."))")
+check(Polish.asr("Pi is 3.14, OK?") == "Pi is 3.14, OK", "decimals and commas survive")
 
 // Long dictations go in sentence chunks; lists stay on their own lines when joined.
 do {

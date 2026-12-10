@@ -49,9 +49,9 @@ struct MenuBarView: View {
                         .font(.system(size: 11)).foregroundStyle(.tertiary)
                 }.padding(.vertical, 8)
                 divider
-                row("Bullet lists") { Toggle("", isOn: $model.lists).labelsHidden() }
+                row("Bullet lists", "Three or more spoken items become a list") { Toggle("", isOn: $model.lists).labelsHidden() }
                 divider
-                row("Email layout") { Toggle("", isOn: $model.email).labelsHidden() }
+                row("Email layout", "Greeting, body and sign-off on their own lines") { Toggle("", isOn: $model.email).labelsHidden() }
             }
             section("General") {
                 row("Trigger key") {
@@ -134,8 +134,14 @@ struct MenuBarView: View {
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.primary.opacity(0.045)))
         }
     }
-    private func row<C: View>(_ title: String, @ViewBuilder _ control: () -> C) -> some View {
-        HStack { Text(title).font(.system(size: 13)); Spacer(minLength: 12); control() }.frame(height: 36)
+    private func row<C: View>(_ title: String, _ detail: String? = nil, @ViewBuilder _ control: () -> C) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.system(size: 13))
+                if let detail { Text(detail).font(.system(size: 11)).foregroundStyle(.tertiary) }
+            }
+            Spacer(minLength: 12); control()
+        }.frame(minHeight: 36).padding(.vertical, detail == nil ? 0 : 6)
     }
     private var divider: some View { Rectangle().fill(.primary.opacity(0.07)).frame(height: 1) }
 

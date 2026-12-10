@@ -32,11 +32,11 @@ enum Polish {
         "\(asr(raw))<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
     }
 
-    /// S1-mini was trained on lowercase, unpunctuated ASR output and does best on it: Phonon's full stops
-    /// otherwise seal a sentence off from the correction that follows it ("…is slow. Sorry, the queue…").
+    /// Phonon's full stops would seal a sentence off from the correction that follows it ("…is slow. Sorry,
+    /// the queue…"), so they go. Its commas stay, because they mark where spoken list items end ("call the
+    /// bank, email Sarah and finish the deck"), and so do its capitals (names). Measured on the test cases.
     static func asr(_ s: String) -> String {
-        s.lowercased()
-            .replacingOccurrences(of: #"[,.?!;:]+(?=\s|$)"#, with: "", options: .regularExpression)
+        s.replacingOccurrences(of: #"[.?!;:]+(?=\s|$)"#, with: "", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 

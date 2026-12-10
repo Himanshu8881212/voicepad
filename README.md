@@ -93,8 +93,8 @@ hand-written clean-up rules: what the clean-up does is what S1-mini learned.
 - **Clean-up is English only.** Phonon-2 recognises about 25 European languages; dictation in another
   language is typed exactly as Phonon heard it.
 - **Things S1-mini doesn't catch:** "…sorry, *what I mean is* …" stays as said; a spoken list needs at
-  least three items to become bullets; numbered items can be read as amounts ("one, apples" → "One
-  apple").
+  least three items to become bullets; a correction in a one-sentence dictation ("two weeks. No, actually
+  three weeks") can be left uncorrected.
 - **Password fields.** macOS blocks pasting into secure fields, so VoicePad can't type there.
 - **Size.** Both models ship inside the app, which makes it a 0.65 GB download.
 
