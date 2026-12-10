@@ -10,6 +10,8 @@ OUT=build; rm -rf "$OUT"; mkdir -p "$OUT"
 PHONON=vendor/Phonon-2-CoreML
 S1=vendor/S1-mini-4bit
 S1_REPO=superwhisper/S1-mini; S1_REV=88f6b15896c73bbb13a3b596e0afe8ea0d5150b4; MLX_LM=0.32.2
+LFM3=vendor/LFM3-1.7B-4bit
+LFM3_REPO=LiquidAI/LFM3-1.7B-MLX-4bit; LFM3_REV=91f34088d6946482cbcae11b85d4657093618c34
 # MLX's GPU kernels, prebuilt by MLX for the exact core version mlx-swift wraps (Package.resolved → mlx-swift
 # 0.33.1 → mlx 0.32.5). Change all three together.
 METAL=vendor/mlx-metal; METAL_VER=0.32.5
@@ -17,7 +19,7 @@ METAL_URL=https://files.pythonhosted.org/packages/e7/a3/d8420d6f61fb704fd14be453
 METAL_SHA=b63657c86bcdce634536717b2415464da7b944ef09134cb96e90b3dc8ad043eb
 
 echo "› Tests"
-xcrun swiftc -swift-version 5 -sdk "$SDK" -target "$TARGET" Sources/VoicePad/Trigger.swift Sources/VoicePad/Polish.swift Tests/main.swift -o "$OUT/tests"
+xcrun swiftc -swift-version 5 -sdk "$SDK" -target "$TARGET" Sources/VoicePad/Trigger.swift Sources/VoicePad/Polish.swift Sources/VoicePad/Ask.swift Tests/main.swift -o "$OUT/tests"
 "$OUT/tests"
 
 echo "› Phonon-2 (speech to text)"
@@ -37,6 +39,27 @@ if [ ! -f "$S1/model.safetensors" ]; then
   cp "$SRC/LICENSE" "$SRC/NOTICE" "$S1/"     # Apache 2.0 + the naming clause
 fi
 
+echo "› LFM3-1.7B by Liquid AI (Ask), MLX 4-bit"
+# Liquid's own MLX build, used as published: every file is checked against the hashes below.
+LFM3_FILES="LICENSE:4d28ca14dedc0b3d0fcc2b3339f0e79931faa33874f3d24f522183a8fc70068c
+chat_template.jinja:306497f109439afcfa248f4ef5800601de24942e2981d632ae63fc5c070ceb12
+config.json:7df2ea819f9a31b770192a0a9dc1b7953a7dd8c41b816cc3905bbec99ef332bd
+generation_config.json:0095ba7158e938b1e2d3082d412f00d8be85e42cbbd7608b63866f7a081cf270
+model.safetensors:1be5bf672013cd91aa62148f77c5eea8d2784a95845d5fe826e08c7b84823815
+model.safetensors.index.json:2c8b88e25f6a1055164dd051436b170872200047bce4b3ec5f2a58f6ef929a75
+special_tokens_map.json:7946f864cbfb62a1b041bda937244210a1a87f4a6cab3a48b791131b2cd57f88
+tokenizer.json:41927bd314d17d7d7fadb44e10cd0919f7b71528d7741596d8cbd15c6945ec44
+tokenizer_config.json:b77214b9f12be74b9e5e1dab35d7dace077a31be969314bf38866fd6c8163853"
+mkdir -p "$LFM3"
+for entry in $LFM3_FILES; do
+  f=${entry%%:*}; sha=${entry#*:}
+  if ! echo "$sha  $LFM3/$f" | shasum -a 256 -c --quiet 2>/dev/null; then
+    echo "  downloading $f"
+    curl -fL --retry 3 -s -o "$LFM3/$f" "https://huggingface.co/$LFM3_REPO/resolve/$LFM3_REV/$f"
+    echo "$sha  $LFM3/$f" | shasum -a 256 -c --quiet || { echo "  $f does not match its checksum"; exit 1; }
+  fi
+done
+
 echo "› MLX Metal kernels $METAL_VER"
 if [ ! -f "$METAL/mlx.metallib" ]; then
   mkdir -p "$METAL"; curl -fsL --retry 3 -o "$METAL/wheel.zip" "$METAL_URL"
@@ -55,7 +78,7 @@ for b in "$BIN"/*.bundle; do cp -R "$b" "$RES/"; done      # SwiftPM resource bu
 # A clean SwiftPM build may skip the Cmlx bundle (the stub compiles no kernels), so make sure it exists.
 mkdir -p "$RES/mlx-swift_Cmlx.bundle/Contents/Resources"
 cp "$METAL/mlx.metallib" "$RES/mlx-swift_Cmlx.bundle/Contents/Resources/default.metallib"
-cp -R "$S1" "$RES/"
+cp -R "$S1" "$LFM3" "$RES/"
 
 echo "› Voice model (precompiled, so the app never compiles it)"
 cp "$PHONON"/{manifest.json,decoder.bin,LICENSE-WEIGHTS-CC-BY-4.0.txt,NOTICE} "$RES/Phonon-2/"

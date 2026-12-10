@@ -116,5 +116,9 @@ check(!Polish.isEnglish("Kannst du mir bitte den Bericht bis Freitag schicken?")
 check(!Polish.isEnglish("Peux-tu m'envoyer le rapport avant vendredi s'il te plaît?"), "french")
 check(Polish.isEnglish("Okay thanks"), "short text gets the benefit of the doubt")
 
+// LFM3's chat format, thinking off: byte-identical to its chat_template.jinja (Tests/lfm3-parity.txt).
+check(Chat.bos + Chat.user(" Hi \n") + Chat.reply == "<|startoftext|><|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n<think></think>", "chat turn")
+check(Chat.system("Be brief.") == "<|im_start|>system\nBe brief.<|im_end|>\n", "system turn")
+
 if failures > 0 { print("\(failures) test(s) failed"); exit(1) }
 print("  core tests passed")

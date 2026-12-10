@@ -6,6 +6,7 @@ import SwiftUI
 struct VoicePadApp {
     static func main() {
         if CommandLine.arguments.contains("--clean") { cleanTest(); return }
+        if CommandLine.arguments.contains("--ask") { askTest(); return }
         if let i = CommandLine.arguments.firstIndex(of: "--render-menu"), i + 1 < CommandLine.arguments.count {
             MainActor.assumeIsolated { renderMenu(to: CommandLine.arguments[i + 1]) }; return
         }
@@ -58,6 +59,33 @@ func cleanTest() {
                 let out = try await cleaner.polish(raw, style: style)
                 print(String(format: "%4.0f ms | %@", Date().timeIntervalSince(t) * 1000, raw))
                 print(out.split(separator: "\n").map { "          " + $0 }.joined(separator: "\n"))
+            }
+        } catch { print("error: \(error)"); exit(1) }
+        exit(0)
+    }
+    dispatchMain()
+}
+
+/// `VoicePad --ask < prompts.txt`: each line is a one-turn chat with LFM3 (greedy, thinking off); prints the
+/// answer with timings. Tests/lfm3-parity.txt holds the same prompts run through Python mlx-vlm.
+func askTest() {
+    let asker = Asker()
+    Task.detached {
+        do {
+            var t = Date()
+            try await asker.load()
+            print(String(format: "loaded in %.1f s", Date().timeIntervalSince(t)))
+            while let line = readLine(), !line.isEmpty {
+                let q = line.replacingOccurrences(of: "\\n", with: "\n")
+                try await asker.reset()
+                t = Date()
+                final class First: @unchecked Sendable { var at: Date? }
+                let first = First()
+                let answer = try await asker.reply(to: Chat.bos + Chat.user(q) + Chat.reply, maxTokens: 200) { _ in if first.at == nil { first.at = Date() } }
+                let total = Date().timeIntervalSince(t), n = await asker.count(answer)
+                print(String(format: "%4.0f ms first | %5.0f ms | %3.0f tok/s | %@", (first.at ?? Date()).timeIntervalSince(t) * 1000,
+                             total * 1000, Double(n) / total, line))
+                print(answer.split(separator: "\n", omittingEmptySubsequences: false).map { "    " + $0 }.joined(separator: "\n"))
             }
         } catch { print("error: \(error)"); exit(1) }
         exit(0)

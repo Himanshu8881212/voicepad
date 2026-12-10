@@ -1,0 +1,25 @@
+# LFM3-1.7B-MLX-4bit (LiquidAI, revision 91f34088): Swift (`VoicePad --ask`, mlx-swift-lm 3.33.0) against
+# Python mlx-vlm 0.8.4 `generate` (mlx 0.32.5), greedy (temperature 0), thinking off, max 200 tokens.
+# Prompts are rendered by Chat (Ask.swift); the tokenizer's own chat_template.jinja renders every one
+# byte-identically ("template: same" below).
+#
+# Result: 5 of 6 identical token for token. Prompt 5 differs only after the last word: there <|im_end|> and
+# </think> tie exactly (both logits 23.0 in bf16) and the two runtimes break the tie differently. Swift stops;
+# Python goes on with "</think>" and repeats the answer. VoicePad treats </think> as a stop when thinking is off.
+#
+# Re-run: VOICEPAD_ASK_MODEL=vendor/LFM3-1.7B-4bit build/VoicePad.app/Contents/MacOS/VoicePad --ask < prompts
+#         uv run --with mlx-vlm==0.8.4 python parity.py vendor/LFM3-1.7B-4bit prompts
+
+1. What is the capital of Australia?            template: same | answer: identical
+   The capital of Australia is **Canberra**. \n\nCanberra was purposefully established as the capital in 1908 and became the official capital in 1927, serving as a compromise between the two largest cities, Sydney and Melbourne. It is located in the Australian Capital Territory (ACT) and is known for its planned urban design and cultural institutions.
+2. Rewrite this sentence to sound more formal: hey, can u send me the file asap?      template: same | answer: identical
+   Please send me the file as soon as possible.
+3. List three uses for baking soda.             template: same | answer: identical
+   1. **Leavening Agent in Baking** - Baking soda (sodium bicarbonate) is commonly used as a leavening agent … (all 3 items identical)
+4. Translate to French: The meeting is moved to Thursday.        template: same | answer: identical
+   La réunion est déplacée au jeudi.
+5. Write a two-line reply to a colleague saying I'll be ten minutes late.       template: same | answer: tie at the end
+   Swift:  I'll be ten minutes late. See you in a few minutes.
+   Python: I'll be ten minutes late. See you in a few minutes.</think>I'll be ten minutes late. See you in a few minutes.
+6. Explain in one sentence what a KV cache is.  template: same | answer: identical
+   A KV cache is a memory optimization in transformer models that stores the key and value tensors from previous layers to avoid redundant recomputation during inference, speeding up generation by reusing these cached values.

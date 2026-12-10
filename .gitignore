@@ -4,3 +4,4 @@ build/
 vendor/Phonon-2-CoreML/Phonon-2.mlpackage/Data/com.apple.CoreML/weights/weight.bin
 vendor/S1-mini-4bit/
 vendor/mlx-metal/
+vendor/LFM3-1.7B-4bit/
