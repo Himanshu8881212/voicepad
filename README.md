@@ -3,7 +3,7 @@
 **Private, on-device dictation and a voice assistant for macOS.** Hold one key and speak: your words are
 typed wherever the cursor is blinking, in any app. Hold the other key and ask: rewrite the text you
 selected, write a reply, or get an answer. Speech recognition, clean-up and the assistant all run on your
-Mac. No account, no API keys, and nothing leaves the machine unless you turn on web lookups.
+Mac. No account, no API keys, and your words never leave the machine unless you turn on web lookups.
 
 - **Fast.** Typically 0.1–0.3 s from releasing the key to text on screen.
 - **Clean.** Drops "um"s and repeats, keeps only what you meant when you correct yourself
@@ -81,7 +81,7 @@ Ask uses small **tools** instead of guessing, offered only when a request calls 
 
 #### Web lookups 🌐 (off by default)
 
-With web lookups off, nothing leaves your Mac, and a question that needs current facts gets an answer
+With web lookups off, no question leaves your Mac, and a question that needs current facts gets an answer
 saying so instead of a guess. Turn them on in the menu and Ask may:
 
 - search **Wikipedia** and **DuckDuckGo** (in parallel), falling back to **Marginalia**; if you enter your
@@ -159,9 +159,9 @@ hand-written clean-up rules: what the clean-up does is what S1-mini learned.
 
 | State | Measured (M-series, macOS 26) | Target |
 | --- | --- | --- |
-| Idle, all models ready | MEM_IDLE | ≤ 1.7 GB |
+| Idle, all models ready | 1.6 GB | ≤ 1.7 GB |
 | Ask, 40-turn session at 80% of its space | 2.5 GB peak | ≤ 2.8 GB |
-| After a memory-pressure warning | MEM_WARN | ≤ 0.7 GB |
+| After a memory-pressure warning | 0.6 GB | ≤ 0.7 GB |
 
 - **Keep models ready** (menu, on by default) keeps Phonon-2, S1-mini and LFM3 in memory, so answers start
   at once. Off: LFM3 loads while you speak your first question (about 0.5 s) and leaves after 2 idle minutes.
@@ -173,6 +173,13 @@ hand-written clean-up rules: what the clean-up does is what S1-mini learned.
 - A session's cache is limited to 35% of LFM3's 262,144-token context (91,750 tokens) and stored in 8 bits.
 - Idle, VoicePad uses no CPU: it reacts to key events and does nothing else.
 - ⌥-click the menu-bar icon for a debug line: memory in use, the models loaded, and the session's tokens.
+
+## Updates
+
+VoicePad checks GitHub Releases a few times a day (the only other network call besides web lookups). A newer
+version downloads in the background, is checked against its SHA-256 and VoicePad's signing certificate, and is
+staged beside the app; **Restart** in the menu swaps it in. Turn **Auto-update** off in the menu to stop the
+checks. VoicePad must be in a folder it can write to, such as Applications.
 
 ## For other apps (CodePad)
 

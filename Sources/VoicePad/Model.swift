@@ -67,6 +67,12 @@ final class AppModel: ObservableObject {
     /// ⌥-click on the menu-bar icon: memory and model details.
     @Published var debug = false
     @Published private(set) var debugLine = ""
+    /// Updates from GitHub Releases, as in CodePad (on by default; the menu turns it off).
+    @Published var update = Updater.State.idle
+    @Published var autoUpdate = UserDefaults.standard.object(forKey: "autoUpdate") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(autoUpdate, forKey: "autoUpdate"); if autoUpdate { updater.start() } else { updater.stop() } }
+    }
+    let updater = Updater()
     var onChange: (() -> Void)?
 
     let voice = Voice()
@@ -222,7 +228,7 @@ final class AppModel: ObservableObject {
 
     private var hot: Bool { ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue }
 
-    private func ask(_ spoken: String, selection: Selection) async throws {
+    @MainActor private func ask(_ spoken: String, selection: Selection) async throws {   // UI and typing: main thread after every await
         let intent = Ask.intent(spoken, selected: !selection.text.isEmpty)
         let me = NSFullUserName().split(separator: " ").first.map(String.init) ?? ""
         if !(await asker.loaded) { try await asker.load(); lfmLoaded = true }
@@ -255,7 +261,7 @@ final class AppModel: ObservableObject {
     }
 
     /// Compacts the session in the background once an answer is in, never while the user waits.
-    private func afterAsk() async {
+    @MainActor private func afterAsk() async {
         hasSession = true
         sessionFill = await asker.fill
         guard !hot else { return }          // compaction waits until the Mac cools down

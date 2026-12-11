@@ -39,6 +39,7 @@ struct MenuBarView: View {
             if !model.permission { fix("Keyboard access", "Needed to hear the keys and type", model.requestAccessibility) }
             if !model.micAllowed { fix("Microphone", "Needed to hear you", model.requestMic) }
             keys
+            if let text = updateText { update(text) }
             if !model.last.isEmpty { last }
             section("Writing style") {
                 VStack(alignment: .leading, spacing: 7) {
@@ -52,7 +53,7 @@ struct MenuBarView: View {
                 }.padding(.vertical, 10)
             }
             section("Ask") {
-                row("Web lookups 🌐", model.web ? "Searches Wikipedia and DuckDuckGo when a question needs it" : "Off: nothing leaves this Mac") {
+                row("Web lookups 🌐", model.web ? "Searches Wikipedia and DuckDuckGo when a question needs it" : "Off: questions stay on this Mac") {
                     Toggle("", isOn: $model.web).labelsHidden()
                 }
                 if model.web {
@@ -64,6 +65,8 @@ struct MenuBarView: View {
             }
             section("General") {
                 row("Open at login") { Toggle("", isOn: Binding(get: { model.loginEnabled }, set: { model.setLogin($0) })).labelsHidden() }
+                divider
+                row("Auto-update", "Checks GitHub for new releases") { Toggle("", isOn: $model.autoUpdate).labelsHidden() }
             }
             if model.debug, !model.debugLine.isEmpty {
                 Text(model.debugLine).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(.secondary).textSelection(.enabled)
@@ -179,6 +182,27 @@ struct MenuBarView: View {
             }
             Spacer(minLength: 12); control()
         }.frame(minHeight: 36).padding(.vertical, detail == nil ? 0 : 6)
+    }
+    private var updateText: String? {
+        switch model.update {
+        case .idle: nil
+        case .downloading(let v): "Downloading VoicePad \(v)…"
+        case .ready(let v): "VoicePad \(v) is ready"
+        case .failed(let why): "Update: \(why)"
+        }
+    }
+    private func update(_ text: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "arrow.down.circle.fill").foregroundStyle(Color.accentColor)
+            Text(text).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2).help(text)
+            Spacer(minLength: 4)
+            if case .ready = model.update {
+                Button("Restart") { model.updater.installAndRestart() }.glassButton(prominent: true).controlSize(.small)
+                    .help("Installs the update and reopens VoicePad")
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.accentColor.opacity(0.08)))
     }
     private var divider: some View { Rectangle().fill(.primary.opacity(0.07)).frame(height: 1) }
 

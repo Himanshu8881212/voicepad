@@ -198,6 +198,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         cardPanel.contentView = card
         model.onChange = { [weak self] in self?.refresh() }
         model.start()
+        model.updater.onChange = { [weak model] in guard let model else { return }; model.update = model.updater.state }
+        model.updater.installWhenReady = CommandLine.arguments.contains("--update-now")
+        if model.autoUpdate { model.updater.start() }
         let model = model
         pads = PadsServer { method, params in try await model.serve(method, params) }
         pads?.start()
