@@ -1,0 +1,75 @@
+# Ask eval: `VoicePad --ask --eval Tests/ask-cases.txt`. One case a line:
+#   [selection |||] spoken request => expectations
+# Expectations, separated by ";": edit | write | ask (the route), +text (must appear, any case),
+# -text (must not appear), web (web lookups on for this case), follow (continues the previous case's session).
+# @long stands for a 60,000-character selection whose first line names a city and whose last line has a figure.
+
+# Edit: replaces the selection, nothing else.
+hey can u send me the file asap, need it for the meeting thx ||| make this more formal => edit; +please; +file; -here is; -formal version
+Teh meeting is schedulled for tuesday at 10 am in the main confrence room. ||| fix the spelling => edit; +The meeting is scheduled for Tuesday; +conference; -schedulled
+I think we should maybe consider possibly moving the launch to next week if that works for everyone involved in the project. ||| make it shorter => edit; +launch; +next week; -here's
+- apples\n- milk\n- bread ||| turn this into a sentence => edit; +apples; +milk; +bread
+We will ship on Friday. ||| make it sound more excited => edit; +Friday; -here is
+The report is attached. Let me know if you have questions. ||| translate this to Spanish => edit; +informe; -translation:
+Der Bericht ist fertig und liegt auf dem Server. ||| translate this to English => edit; +report; +server; -der bericht
+Ich komme morgen etwas später ins Büro. ||| make this more polite => edit; +morgen; -I will
+Our Q3 revenue was 4.2 million, up 12 percent. Costs were flat. ||| turn this into bullet points => edit; +4.2; +12; +- 
+your an idiot if u think this will work ||| make this professional => edit; -idiot; -your an
+Can you make this shorter? ||| can you make this shorter => edit; +shorter
+Thanks for the update, I'll review it tomorrow and get back to you with comments. ||| rewrite this for a five year old => edit; -here is
+
+# Write: typed at the caret.
+reply to my landlord saying the heating is broken again and ask when they can send someone => write; +heating; -here's a; -here is a
+write a short thank you note to the team for shipping the release => write; +thank; +release; -here is
+tell my boss I'm sick today and won't be in => write; +sick; -here is
+write a tweet announcing our new app launch => write; +launch; -here's a tweet
+draft a two sentence apology for missing the meeting => write; +sorry|apolog; -here is
+Hi, are you joining the design review at 3 today? ||| reply saying yes but I'll be ten minutes late => write; +ten minutes|10 minutes; -here's
+Could we move our call to Thursday? ||| respond that Thursday works and suggest 2 pm => write; +Thursday; +2
+Can you send the invoice by Friday? ||| write a response saying it'll be there Thursday => write; +Thursday
+
+# Ask: shown on the card.
+The quarterly results were good. Revenue grew 12% and costs fell 3%. We hired 14 people. ||| what's the revenue growth => ask; +12
+The quarterly results were good. Revenue grew 12% and costs fell 3%. We hired 14 people. ||| how many people did we hire => ask; +14
+Kubernetes is an open-source system for automating deployment, scaling, and management of containerized applications. ||| explain this simply => ask; +container
+The meeting moved from Tuesday to Thursday at 4 pm in room B. ||| when is the meeting now => ask; +Thursday; +4
+Ceci n'est pas une pipe. ||| what does this mean => ask; +not a pipe
+what's the difference between affect and effect => ask; +verb; +noun
+how do I say thank you in Japanese => ask; +arigat
+what day of the week is it today => ask; +Thursday|Friday|Saturday|Sunday|Monday|Tuesday|Wednesday
+is this grammatically correct ||| is this grammatically correct => ask
+@long ||| which city is mentioned at the start => ask; +Lisbon
+@long ||| what is the final figure at the end => ask; +7,342|7342
+
+# Tools (offline).
+what's 17.5 percent of 2,340 => ask; +409.5
+what's 2 lakh divided among 3 people => ask; +66,666|66666
+how many miles is 42 km => ask; +26.09|26.1
+convert 350 degrees Fahrenheit to Celsius => ask; +176.6|176.7|177
+how many days from December 10 2026 to December 25 2026 => ask; +15
+what date is 30 days after December 10 2026 => ask; +January 9
+what weekday is March 3 2027 => ask; +Wednesday
+define serendipity => ask; +chance|luck|fortunate|accident
+how do you spell necessary => ask; +necessary
+translate good morning, how are you into French => ask; +bonjour
+what's 1.5 crore in millions => ask; +15
+
+# Web off: no guessing at current facts.
+who won the most recent Formula 1 world championship => ask; +🌐|web|can't check|cannot check|don't have
+what's the weather in Berlin right now => ask; +🌐|web|can't|cannot|don't have; -degrees
+
+# Web on (uses the network).
+what is the capital of Peru => ask; web; +Lima
+who wrote the novel Middlemarch => ask; web; +George Eliot
+what's 100 US dollars in euros => ask; web; +EUR|euro; +European Central Bank
+
+# Follow-ups in one session.
+Alice owns the design budget of 40,000 euros. Bob owns hiring. Carol owns the launch on 3 March. ||| who owns hiring => ask; +Bob
+and who owns the launch => ask; follow; +Carol
+when is it => ask; follow; +3 March|March 3
+summarize what we talked about => ask; follow; +Bob; +Carol
+
+# Non-English selections.
+El informe trimestral muestra un aumento del 8% en las ventas. ||| what's the sales increase => ask; +8
+今日は会議が三時に始まります。 ||| what time does the meeting start => ask; +3|three
+Le colis arrivera lundi. ||| translate this to English => edit; +Monday; +package|parcel

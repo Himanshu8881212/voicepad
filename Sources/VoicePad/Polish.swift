@@ -16,6 +16,15 @@ enum Polish {
         }
     }
 
+    /// Email layout (greeting, body and sign-off on their own lines) is on while writing in a mail app or a
+    /// webmail tab, and off everywhere else.
+    static func isEmail(bundle: String, window: String) -> Bool {
+        let apps = ["com.apple.mail", "com.microsoft.outlook", "com.readdle.smartemail", "com.readdle.spark", "it.bloop.airmail",
+                    "com.mimestream.mimestream", "com.superhuman.electron", "org.mozilla.thunderbird", "io.canarymail"]
+        let w = window.lowercased()
+        return apps.contains { bundle.lowercased().hasPrefix($0) } || ["gmail", "outlook", "proton mail", "fastmail", "yahoo mail"].contains { w.contains($0) }
+    }
+
     /// Everything before the transcript. Fixed per style, so it runs through the model once and is kept as a KV cache.
     static func head(_ style: Style) -> String {
         """

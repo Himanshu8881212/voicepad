@@ -15,6 +15,7 @@ actor Cleaner {
     private var stops: Set<Int> = []
 
     func load() async throws {
+        guard model == nil else { return }
         // VOICEPAD_MODEL=<model dir> swaps the model, for comparing builds with --clean.
         let custom = ProcessInfo.processInfo.environment["VOICEPAD_MODEL"].map { URL(fileURLWithPath: $0) }
         guard let dir = custom ?? Bundle.main.url(forResource: "S1-mini-4bit", withExtension: nil) else {
@@ -29,6 +30,9 @@ actor Cleaner {
         try await prefill(prefixStyle)
         _ = try await clean("warm up the kernels")
     }
+
+    /// Frees the model under memory pressure; until it is loaded again, dictation is typed as Phonon heard it.
+    func unload() { model = nil; prefix = []; Memory.clearCache() }
 
     /// Runs the fixed prompt for `style` through the model once; dictations start from a copy of the result.
     private func prefill(_ style: Polish.Style) async throws {
