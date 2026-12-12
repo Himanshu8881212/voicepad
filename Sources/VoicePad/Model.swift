@@ -270,6 +270,7 @@ final class AppModel: ObservableObject {
     @MainActor private func afterAsk() async {
         hasSession = true
         sessionFill = await asker.fill
+        onChange?()                          // New joins the pill: it must be resized for it
         guard !hot else { return }          // compaction waits until the Mac cools down
         let asker = asker
         Task.detached(priority: .utility) {
