@@ -36,6 +36,11 @@ final class AppModel: ObservableObject {
     /// How full the Ask session's context is, 0…1 (the ring around New).
     @Published var sessionFill = 0.0
     @Published var hasSession = false
+    /// A finished answer stays for as long as it takes to read, then goes like the Copy button (the ring
+    /// in the pill shows the time left). Hovering over the card or the pill holds it.
+    private(set) var cardUntil = Date.distantPast, cardWindow: TimeInterval = 1
+    var cardHover = false
+    @Published private(set) var answerCopied = false
 
     @Published var key: TriggerKey {
         didSet {
@@ -69,7 +74,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var debugLine = ""
     /// Updates from GitHub Releases, as in CodePad (on by default; the menu turns it off).
     @Published var update = Updater.State.idle
-    @Published var autoUpdate = UserDefaults.standard.object(forKey: "autoUpdate") as? Bool ?? true {
+    @Published var autoUpdate = true {
         didSet { UserDefaults.standard.set(autoUpdate, forKey: "autoUpdate"); if autoUpdate { updater.start() } else { updater.stop() } }
     }
     let updater = Updater()
@@ -96,13 +101,14 @@ final class AppModel: ObservableObject {
         key = TriggerKey(rawValue: d.string(forKey: "key") ?? "") ?? .leftControl
         askKey = TriggerKey(rawValue: d.string(forKey: "askKey") ?? "") ?? .rightOption
         styling = d.string(forKey: "styling") ?? "semi-formal"
-        keepReady = d.object(forKey: "keepReady") as? Bool ?? true
-        web = d.bool(forKey: "web")
+        keepReady = true      // no switch: always on (the user wants every feature on, no settings)
+        web = true
         searx = d.string(forKey: "searx") ?? ""
         if askKey == key { askKey = key == .rightOption ? .rightCommand : .rightOption }
     }
 
     func start() {
+        if !loginEnabled { setLogin(true) }   // always opens at login; no switch
         let t0 = Date()
         voice.load { [weak self] error in
             NSLog("VoicePad: Phonon-2 %@ in %.1f s", error.map { "failed: \($0)" } ?? "ready", Date().timeIntervalSince(t0))
@@ -250,7 +256,7 @@ final class AppModel: ObservableObject {
         }
         NSLog("VoicePad: Ask (%@) %.0f ms", intent.rawValue, Date().timeIntervalSince(t) * 1000)
         if onCard {
-            answer = result; answering = false
+            answer = result; answering = false; holdCard()
         } else if !result.isEmpty {
             Insert.text(result, space: intent != .edit)
             last = result
@@ -278,7 +284,25 @@ final class AppModel: ObservableObject {
         let asker = asker; Task { try? await asker.newSession() }
     }
     func dismissCard() { card = false; onChange?() }
-    func copyAnswer() { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(answer, forType: .string) }
+    func copyAnswer() {
+        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(answer, forType: .string)
+        answerCopied = true; onChange?()
+    }
+
+    /// About 200 words a minute, at least 8 s.
+    static func readTime(_ text: String) -> TimeInterval { max(8, Double(text.split(whereSeparator: \.isWhitespace).count) / 3.3) }
+    private func holdCard() {
+        answerCopied = false
+        cardWindow = Self.readTime(answer); cardUntil = Date() + cardWindow
+        tickCard()
+    }
+    private func tickCard() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            guard let self, self.card, !self.answering else { return }
+            if self.cardHover { self.cardUntil = max(self.cardUntil, Date() + 2) }
+            if Date() >= self.cardUntil { self.dismissCard() } else { self.tickCard() }
+        }
+    }
     func insertAnswer(replacing: Bool) { card = false; onChange?(); Insert.text(answer, space: !replacing); last = answer }
     func undo() { Insert.press("z"); canUndo = false; onChange?() }
 

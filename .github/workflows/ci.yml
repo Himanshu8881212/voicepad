@@ -24,8 +24,9 @@ jobs:
         env:
           P12: ${{ secrets.VOICEPAD_SIGNING_P12 }}
           PASSWORD: ${{ secrets.VOICEPAD_SIGNING_PASSWORD }}
-        if: env.P12 != ''
+        if: env.P12 != '' || github.ref == 'refs/heads/main'
         run: |
+          [ -n "$P12" ] || { echo "::error::Releases must be signed: set the VOICEPAD_SIGNING_P12 and VOICEPAD_SIGNING_PASSWORD secrets"; exit 1; }
           KC="$RUNNER_TEMP/signing.keychain-db"; KCPW=$(uuidgen)
           echo "$P12" | base64 --decode > "$RUNNER_TEMP/id.p12"
           security create-keychain -p "$KCPW" "$KC" && security unlock-keychain -p "$KCPW" "$KC" && security set-keychain-settings -t 21600 "$KC"
