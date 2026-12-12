@@ -87,8 +87,8 @@ Result: `{"answer": "…"}`.
 
 ## Timing
 
-The first request after VoicePad starts may wait for the models to load (seconds). With "Keep models ready"
-off, LFM3 loads on the first `polish_prompt` or `ask`. Typical times on Apple Silicon: `transcribe` 0.1–0.4 s
+The first request after VoicePad starts may wait for the models to load (seconds), as may one after a
+memory warning (LFM3 reloads on the next `polish_prompt` or `ask`). Typical times on Apple Silicon: `transcribe` 0.1–0.4 s
 for a sentence, `polish_prompt` and `ask` 0.3–3 s.
 
 ## Example (Python)

@@ -3,7 +3,8 @@
 **Private, on-device dictation and a voice assistant for macOS.** Hold one key and speak: your words are
 typed wherever the cursor is blinking, in any app. Hold the other key and ask: rewrite the text you
 selected, write a reply, or get an answer. Speech recognition, clean-up and the assistant all run on your
-Mac. No account, no API keys, and your words never leave the machine unless you turn on web lookups.
+Mac. No account, no API keys, and no settings to fiddle with: dictation never leaves the machine; Ask goes online
+only when a question needs the web.
 
 - **Fast.** Typically 0.1–0.3 s from releasing the key to text on screen.
 - **Clean.** Drops "um"s and repeats, keeps only what you meant when you correct yourself
@@ -27,8 +28,7 @@ Mac. No account, no API keys, and your words never leave the machine unless you 
    a minute and happens once. You can already record; the text arrives when it's ready.
 
 **Requirements:** a Mac with Apple Silicon (M1 or later) and macOS 26 or later. About 1.9 GB of disk.
-Memory: about 1.6 GB with all models ready (the default), 0.6 GB with "Keep models ready" off (see
-[Memory](#memory)).
+Memory: about 1.6 GB with all models ready, 0.6 GB after a memory warning (see [Memory](#memory)).
 
 ## Use
 
@@ -79,13 +79,12 @@ Ask uses small **tools** instead of guessing, offered only when a request calls 
 | `translate` | Translation | Apple's on-device translation (missing language packs: System Settings → General → Language & Region → Translation Languages) |
 | `web_search`, `fetch_page` | Facts about the world (web lookups on) | See below |
 
-#### Web lookups 🌐 (off by default)
+#### Web lookups 🌐
 
-With web lookups off, no question leaves your Mac, and a question that needs current facts gets an answer
-saying so instead of a guess. Turn them on in the menu and Ask may:
+Ask goes online only when a question needs current facts; the pill shows 🌐 and where it went. It may:
 
 - search **Wikipedia** and **DuckDuckGo** (in parallel), falling back to **Marginalia**; if you enter your
-  own **SearXNG** server in the menu, it is asked first;
+  own **SearXNG** server (`defaults write io.github.himanshu8881212.voicepad searx https://…`), it is asked first;
 - read up to three of the result pages (3 s and 1 MB each at most);
 - fetch the European Central Bank's daily exchange rates, once a day, for currency conversion.
 
@@ -163,8 +162,7 @@ hand-written clean-up rules: what the clean-up does is what S1-mini learned.
 | Ask, 40-turn session at 80% of its space | 2.5 GB peak | ≤ 2.8 GB |
 | After a memory-pressure warning | 0.6 GB | ≤ 0.7 GB |
 
-- **Keep models ready** (menu, on by default) keeps Phonon-2, S1-mini and LFM3 in memory, so answers start
-  at once. Off: LFM3 loads while you speak your first question (about 0.5 s) and leaves after 2 idle minutes.
+- Phonon-2, S1-mini and LFM3 stay in memory, so answers start at once.
 - Under **memory pressure** VoicePad gives memory back: on a warning LFM3 and its conversation cache
   (they return on the next Ask), on a critical warning S1-mini too (dictation is then typed as heard until
   the pressure clears).
@@ -178,8 +176,7 @@ hand-written clean-up rules: what the clean-up does is what S1-mini learned.
 
 VoicePad checks GitHub Releases a few times a day (the only other network call besides web lookups). A newer
 version downloads in the background, is checked against its SHA-256 and VoicePad's signing certificate, and is
-staged beside the app; **Restart** in the menu swaps it in. Turn **Auto-update** off in the menu to stop the
-checks. VoicePad must be in a folder it can write to, such as Applications.
+staged beside the app; **Restart** in the menu swaps it in. VoicePad must be in a folder it can write to, such as Applications.
 
 ## For other apps (CodePad)
 

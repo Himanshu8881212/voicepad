@@ -52,22 +52,6 @@ struct MenuBarView: View {
                         .font(.system(size: 11)).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
                 }.padding(.vertical, 10)
             }
-            section("Ask") {
-                row("Web lookups 🌐", model.web ? "Searches Wikipedia and DuckDuckGo when a question needs it" : "Off: questions stay on this Mac") {
-                    Toggle("", isOn: $model.web).labelsHidden()
-                }
-                if model.web {
-                    TextField("Your SearXNG server (optional)", text: $model.searx)
-                        .textFieldStyle(.roundedBorder).font(.system(size: 11.5)).controlSize(.small).padding(.bottom, 10)
-                }
-                divider
-                row("Keep models ready", "Instant answers · about 1 GB more memory") { Toggle("", isOn: $model.keepReady).labelsHidden() }
-            }
-            section("General") {
-                row("Open at login") { Toggle("", isOn: Binding(get: { model.loginEnabled }, set: { model.setLogin($0) })).labelsHidden() }
-                divider
-                row("Auto-update", "Checks GitHub for new releases") { Toggle("", isOn: $model.autoUpdate).labelsHidden() }
-            }
             if model.debug, !model.debugLine.isEmpty {
                 Text(model.debugLine).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(.secondary).textSelection(.enabled)
             }
@@ -271,19 +255,34 @@ struct Pill: View {
                 } else if model.justTyped != nil {
                     timed("Copy", "doc.on.doc", help: "Copy what was just typed. Later: menu bar icon → Last", model.copyJustTyped)
                 }
-                if model.card && model.hasSession {
-                    Button(action: model.newSession) {
-                        HStack(spacing: 6) {
-                            Ring(fill: model.sessionFill, fading: false)
-                            Text("New").font(.system(size: 12, weight: .semibold))
-                        }
-                    }.buttonStyle(.plain)
-                        .help("Start a new conversation. The ring shows how much of this one the model can still hold")
+                if model.card && !model.answering {
+                    // The answer's actions, words only, with the ring that runs out as the card's time does.
+                    TimelineView(.animation) { t in
+                        Ring(fill: max(0, model.cardUntil.timeIntervalSince(t.date) / model.cardWindow), fading: true)
+                    }
+                    word(model.answerCopied ? "Copied" : "Copy", help: "Copy the answer", model.copyAnswer)
+                    word("Insert", help: "Type the answer at the caret") { model.insertAnswer(replacing: false) }
+                    if model.replaceable { word("Replace", help: "Put the answer in place of the selection") { model.insertAnswer(replacing: true) } }
+                    if model.hasSession {
+                        Rectangle().fill(.primary.opacity(0.15)).frame(width: 1, height: 16)
+                        Button(action: model.newSession) {
+                            HStack(spacing: 6) {
+                                Ring(fill: model.sessionFill, fading: false)
+                                Text("New").font(.system(size: 12, weight: .semibold))
+                            }
+                        }.buttonStyle(.plain)
+                            .help("Start a new conversation. The ring shows how much of this one the model can still hold")
+                    }
                 }
             }
         }
         .padding(.horizontal, 14).frame(height: 34).glass(17)
         .fixedSize()
+        .onHover { model.cardHover = $0 }
+    }
+
+    private func word(_ title: String, help: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(title).font(.system(size: 12, weight: .semibold)) }.buttonStyle(.plain).help(help)
     }
 
     /// A button whose ring runs out with the time it stays.
@@ -293,7 +292,7 @@ struct Pill: View {
                 TimelineView(.animation) { t in
                     Ring(fill: max(0, model.copyUntil.timeIntervalSince(t.date) / AppModel.copyWindow), fading: true)
                 }
-                Label(title, systemImage: icon).font(.system(size: 12, weight: .semibold))
+                Text(title).font(.system(size: 12, weight: .semibold))
             }
         }.buttonStyle(.plain).help(help)
     }
@@ -344,21 +343,9 @@ struct AnswerCard: View {
                     .font(.system(size: 13.5)).lineSpacing(2).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }.frame(maxHeight: 320).fixedSize(horizontal: false, vertical: true)
-            if !model.answering {
-                HStack(spacing: 8) {
-                    action("Copy", "doc.on.doc", model.copyAnswer)
-                    action("Insert", "text.cursor") { model.insertAnswer(replacing: false) }
-                    if model.replaceable { action("Replace", "arrow.left.arrow.right") { model.insertAnswer(replacing: true) } }
-                    Spacer()
-                }
-            }
         }
         .padding(16).frame(width: 460).glass(20)
-    }
-
-    private func action(_ title: String, _ icon: String, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) { Label(title, systemImage: icon).font(.system(size: 12, weight: .medium)) }
-            .glassButton().controlSize(.small)
+        .onHover { model.cardHover = $0 }
     }
 
     private func markdown(_ s: String) -> AttributedString {
