@@ -93,15 +93,6 @@ actor Asker {
         return answer
     }
 
-    /// A one-off with LFM3's reasoning on (meeting notes): it thinks first, and only what follows its thinking is
-    /// returned. Asked to skip thinking, it reasons aloud in the answer instead on long structured tasks.
-    func think(_ user: String, maxTokens: Int) async throws -> String {
-        let keep = (cache, used); defer { (cache, used) = keep }
-        try await reset()
-        let out = try await reply(to: Chat.bos + Chat.user(user) + "<|im_start|>assistant\n", maxTokens: maxTokens)
-        return out.range(of: "</think>").map { String(out[$0.upperBound...]) } ?? out
-    }
-
     /// A new session, or one whose model was unloaded: start from the compact form.
     private func resume() async throws {
         guard used == 0 else { return }
