@@ -291,6 +291,20 @@ final class FloatingPanel: NSPanel {
 @MainActor func renderMenu(to path: String) {
     let dark = CommandLine.arguments.contains("dark")
     let model = AppModel(); model.last = "Can you send me the quarterly numbers by Friday? I need them for the board meeting."
+    if CommandLine.arguments.contains("pill") {   // finished answers: plain, with Replace, with New, with both at 70% full
+        let states: [(Bool, Double?)] = [(false, nil), (true, nil), (false, 0.2), (true, 0.7)]
+        let rows = VStack(alignment: .leading, spacing: 12) {
+            ForEach(states.indices, id: \.self) { i in
+                let m = AppModel(); let _ = m.previewAnswer(replace: states[i].0, session: states[i].1)
+                Pill(model: m)
+            }
+        }.padding(20).background(dark ? Color(white: 0.16) : Color(white: 0.96)).environment(\.colorScheme, dark ? .dark : .light)
+        let host = NSHostingView(rootView: rows), size = host.fittingSize   // a real view: ImageRenderer skips controls
+        let w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
+        w.contentView = host; host.layoutSubtreeIfNeeded()
+        let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds)!; host.cacheDisplay(in: host.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path)); exit(0)
+    }
     let view = MenuBarView(model: model).background(dark ? Color(white: 0.16) : Color(white: 0.96))
         .environment(\.colorScheme, dark ? .dark : .light)
     let r = ImageRenderer(content: view); r.scale = 2

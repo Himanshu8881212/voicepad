@@ -267,8 +267,9 @@ struct Pill: View {
                         Rectangle().fill(.primary.opacity(0.15)).frame(width: 1, height: 16)
                         Button(action: model.newSession) {
                             HStack(spacing: 6) {
-                                Ring(fill: model.sessionFill, fading: false)
-                                Text("New").font(.system(size: 12, weight: .semibold))
+                                // Only worth a look once the conversation is half full.
+                                if model.sessionFill >= 0.5 { Ring(fill: model.sessionFill, fading: false) }
+                                Text("New").font(.system(size: 12, weight: .semibold)).fixedSize()
                             }
                         }.buttonStyle(.plain)
                             .help("Start a new conversation. The ring shows how much of this one the model can still hold")
@@ -282,7 +283,7 @@ struct Pill: View {
     }
 
     private func word(_ title: String, help: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Text(title).font(.system(size: 12, weight: .semibold)) }.buttonStyle(.plain).help(help)
+        Button(action: action) { Text(title).font(.system(size: 12, weight: .semibold)).fixedSize() }.buttonStyle(.plain).help(help)
     }
 
     /// A button whose ring runs out with the time it stays.
