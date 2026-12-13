@@ -9,14 +9,13 @@ final class Voice {
     private var transcriber: Transcriber?             // queue-confined
     private var engine = AVAudioEngine()
     private var deviceChange: NSObjectProtocol?
-    private var converter: AVAudioConverter?
+    private var mono = Mono16k()
     private let lock = NSLock()
     private var samples: [Float] = []
     private(set) var recording = false
     /// Loudness of the latest buffer, 0…1, for the on-screen meter. Written on the audio thread.
     var level: Float { lock.lock(); defer { lock.unlock() }; return _level }
     private var _level: Float = 0
-    private static let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
 
     static var micAllowed: Bool { AVCaptureDevice.authorizationStatus(for: .audio) == .authorized }
     static func requestMic(_ done: @escaping (Bool) -> Void) {
@@ -69,11 +68,8 @@ final class Voice {
 
     private func begin() -> Bool {
         let input = engine.inputNode, inFormat = input.outputFormat(forBus: 0)
-        // Channels are mixed down by hand (append): AVAudioConverter turns 3+ channel input into silence.
-        guard inFormat.sampleRate > 0,
-              let mono = AVAudioFormat(standardFormatWithSampleRate: inFormat.sampleRate, channels: 1),
-              let conv = AVAudioConverter(from: mono, to: Self.format) else { return false }
-        converter = conv
+        guard inFormat.sampleRate > 0 else { return false }
+        mono = Mono16k()
         input.installTap(onBus: 0, bufferSize: 1024, format: inFormat) { [weak self] buffer, _ in self?.append(buffer) }
         do { try engine.start() } catch { input.removeTap(onBus: 0); return false }
         return true
@@ -86,25 +82,7 @@ final class Voice {
     }
 
     private func append(_ buffer: AVAudioPCMBuffer) {
-        guard let conv = converter, let src = buffer.floatChannelData,
-              let mono = AVAudioPCMBuffer(pcmFormat: conv.inputFormat, frameCapacity: buffer.frameLength),
-              let out = AVAudioPCMBuffer(pcmFormat: Self.format, frameCapacity: AVAudioFrameCount(Double(buffer.frameLength) * 16000 / buffer.format.sampleRate) + 64)
-        else { return }
-        let channels = Int(buffer.format.channelCount), frames = Int(buffer.frameLength), m = mono.floatChannelData![0]
-        let step = buffer.format.isInterleaved ? channels : 1
-        for i in 0..<frames {
-            var sum: Float = 0
-            for c in 0..<channels { sum += buffer.format.isInterleaved ? src[0][i * step + c] : src[c][i] }
-            m[i] = sum / Float(channels)
-        }
-        mono.frameLength = buffer.frameLength
-        var fed = false
-        conv.convert(to: out, error: nil) { _, status in
-            if fed { status.pointee = .noDataNow; return nil }
-            fed = true; status.pointee = .haveData; return mono
-        }
-        guard let data = out.floatChannelData else { return }
-        let chunk = UnsafeBufferPointer(start: data[0], count: Int(out.frameLength))
+        let chunk = mono(buffer)
         var sum: Float = 0; for s in chunk { sum += s * s }
         let rms = chunk.isEmpty ? 0 : (sum / Float(chunk.count)).squareRoot()
         lock.lock(); samples.append(contentsOf: chunk); _level = min(1, rms * 12); lock.unlock()
@@ -132,5 +110,38 @@ final class Voice {
                 })
             }
         }
+    }
+}
+
+/// Any audio → 16 kHz mono Float32, one instance per stream (the converter keeps state between buffers).
+/// Channels are mixed down by hand: AVAudioConverter turns 3+ channel input into silence.
+final class Mono16k {
+    static let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
+    private var conv: AVAudioConverter?
+
+    func callAsFunction(_ buffer: AVAudioPCMBuffer) -> [Float] {
+        let rate = buffer.format.sampleRate
+        if conv?.inputFormat.sampleRate != rate {
+            conv = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1).flatMap { AVAudioConverter(from: $0, to: Self.format) }
+        }
+        guard let conv, let src = buffer.floatChannelData,
+              let mono = AVAudioPCMBuffer(pcmFormat: conv.inputFormat, frameCapacity: buffer.frameLength),
+              let out = AVAudioPCMBuffer(pcmFormat: Self.format, frameCapacity: AVAudioFrameCount(Double(buffer.frameLength) * 16000 / rate) + 64)
+        else { return [] }
+        let channels = Int(buffer.format.channelCount), frames = Int(buffer.frameLength), m = mono.floatChannelData![0]
+        let interleaved = buffer.format.isInterleaved
+        for i in 0..<frames {
+            var sum: Float = 0
+            for c in 0..<channels { sum += interleaved ? src[0][i * channels + c] : src[c][i] }
+            m[i] = sum / Float(channels)
+        }
+        mono.frameLength = buffer.frameLength
+        var fed = false
+        conv.convert(to: out, error: nil) { _, status in
+            if fed { status.pointee = .noDataNow; return nil }
+            fed = true; status.pointee = .haveData; return mono
+        }
+        guard let data = out.floatChannelData else { return [] }
+        return Array(UnsafeBufferPointer(start: data[0], count: Int(out.frameLength)))
     }
 }

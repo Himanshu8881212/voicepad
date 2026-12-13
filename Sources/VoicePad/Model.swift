@@ -83,6 +83,7 @@ final class AppModel: ObservableObject {
     let voice = Voice()
     let cleaner = Cleaner()
     let asker = Asker()
+    lazy var meeting = Meeting(voice: voice, asker: asker)
     private var voiceReady = false, cleanerDone = false
     private var s1Loaded = false, lfmLoaded = false
     private var trigger = Trigger(), askTrigger = Trigger()

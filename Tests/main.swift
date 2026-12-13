@@ -221,5 +221,61 @@ check(Web.merge([[a1, b1], [Web.Result(title: "A2", url: "http://a.org", snippet
 let page = "<html><head><style>x{}</style><script>evil()</script></head><body><nav>Menu</nav><article><h1>Title</h1><p>One &amp; two.</p><p>Three&#33;</p></article><footer>©</footer></body></html>"
 check(Web.text(page) == "Title\nOne & two.\nThree!", "readable page text: \(Web.text(page).debugDescription)")
 
+// Meeting notes: LFM3's tagged lines → notes, entity pages and the fixed ontology.
+do {
+    let reply = """
+    # Meeting Notes
+    # Pricing review
+    ## Summary
+    The team agreed on new pricing.
+    ## Key points
+    - **Enterprise tier** is underpriced
+    ## Decisions
+    1. Raise the Pro plan to 20 dollars
+    ## Actions
+    - Rahul: send the new price sheet to Priya
+    ## People
+    - Rahul (Speaker 2)
+    - Me
+    - Speaker 2 (mentioned as looking at numbers)
+    * Priya
+    ## Topics
+    - Pro plan
+    - pro plan (again)
+    ## Links
+    - subject | relation | object
+    - Rahul | owns | Pro plan
+    - Priya | approved | Pro plan
+    ---
+    *Note: links follow the format.*
+    """
+    let e = Notes.parse(reply)
+    check(e.title == "Pricing review" && e.summary == "The team agreed on new pricing.", "title and summary")
+    check(e.points == ["Enterprise tier is underpriced"] && e.decisions == ["Raise the Pro plan to 20 dollars"], "bullets, numbering, bold: \(e.points)")
+    check(e.people == ["Rahul", "Priya"], "asides and speaker labels go: \(e.people)")
+    check(e.topics == ["Pro plan"], "topics deduplicated: \(e.topics)")
+    check(e.actions.count == 1 && e.actions[0].who == "Rahul", "action owner")
+    check(e.links == [Notes.Link(from: "Rahul", relation: "owns", to: "Pro plan"), Notes.Link(from: "Priya", relation: "mentions", to: "Pro plan"),
+                      Notes.Link(from: "Rahul", relation: "owns", to: "send the new price sheet to Priya")],
+          "unknown relations become mentions, format echo dropped, action owners own: \(e.links)")
+    let files = Notes.meetingFiles(e, folder: "2026-12-13 1530 Pricing review", when: "Dec 13", speakers: ["Me", "Them"])
+    check(files["summary.md"]?.contains("[[Rahul]] · [[Priya]]") == true, "summary links people")
+    check(files["actions.md"]?.contains("- [ ] **[[Rahul]]**: send the new price sheet to [[Priya]]") == true, "actions link: \(files["actions.md"] ?? "")")
+    check(files["graph.md"]?.contains("[[Rahul]] → owns → [[Pro plan]]") == true, "graph")
+    var page = Notes.entityPage(nil, entity: "Rahul", kind: "Person", folder: "2026-12-13 1530 Pricing review", title: e.title, e)
+    check(page.hasPrefix("# Rahul\n") && page.contains("## [[2026-12-13 1530 Pricing review/notes/summary|Pricing review]]")
+          && page.contains("→ owns →"), "entity page: \(page)")
+    page = Notes.entityPage(page, entity: "Rahul", kind: "Person", folder: "2026-12-13 1530 Pricing review", title: e.title, e)
+    check(page.components(separatedBy: "## [[2026-12-13 1530").count == 2, "reprocessing replaces the meeting's section")
+    page = Notes.entityPage(page, entity: "Rahul", kind: "Person", folder: "2026-12-14 0900 Launch", title: "Launch", Notes.Extract())
+    check(page.components(separatedBy: "\n## [[").count == 3 && page.hasSuffix("- Came up.\n"), "next meeting appends")
+    var l = e
+    Notes.parseLinks("- **Priya** | Decided | pro plan\nRahul | owns | the moon\nRahul | likes | Priya\nPro plan | blocks | Pro plan", into: &l)
+    check(l.links.suffix(2) == [Notes.Link(from: "Priya", relation: "decided", to: "Pro plan"), Notes.Link(from: "Rahul", relation: "mentions", to: "Priya")],
+          "graph links between known names only: \(l.links)")
+    check(Notes.linkPrompt(Notes.Extract()) == nil, "no graph pass without two names")
+    check(Notes.name("Q3/Q4: plan?") == "Q3Q4 plan", "file-safe names")
+}
+
 if failures > 0 { print("\(failures) test(s) failed"); exit(1) }
 print("  core tests passed")
