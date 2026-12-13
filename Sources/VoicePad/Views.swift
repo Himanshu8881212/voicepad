@@ -21,6 +21,66 @@ extension View {
     }
 }
 
+// MARK: - Meeting
+
+/// Start and stop a meeting; while it's processed, what's happening; then a link to the notes.
+struct MeetingCard: View {
+    @ObservedObject var meeting: Meeting
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).foregroundStyle(meeting.recording ? .red : .secondary).frame(width: 18)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.system(size: 13, weight: .medium))
+                if meeting.recording, case .recording(let since) = meeting.state {
+                    TimelineView(.periodic(from: .now, by: 1)) { t in
+                        Text("\(Meeting.clock(t.date.timeIntervalSince(since))) · live transcript in Documents/Meetings")
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 4)
+            switch meeting.state {
+            case .recording: Button("Stop") { meeting.stop() }.glassButton(prominent: true).tint(.red).controlSize(.small)
+            case .processing: ProgressView().controlSize(.small)
+            case .done(let url):
+                Button("Open") { NSWorkspace.shared.open(url); meeting.dismiss() }.glassButton().controlSize(.small)
+            default: Button("Start") { meeting.start() }.glassButton(prominent: true).controlSize(.small)
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(meeting.recording ? Color.red.opacity(0.08) : .primary.opacity(0.045)))
+    }
+
+    private var icon: String {
+        switch meeting.state {
+        case .recording: "record.circle.fill"
+        case .done: "checkmark.circle.fill"
+        case .failed: "exclamationmark.triangle.fill"
+        default: "person.2.wave.2"
+        }
+    }
+    private var title: String {
+        switch meeting.state {
+        case .idle: "Meeting notes"
+        case .recording: "Recording meeting"
+        case .processing(let step): "\(step)…"
+        case .done: "Notes are ready"
+        case .failed: "Meeting notes"
+        }
+    }
+    private var detail: String {
+        switch meeting.state {
+        case .failed(let why): why
+        case .processing: "On this Mac. A long meeting takes a minute or two."
+        case .done(let url): url.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent
+        default: "Transcribes you and the call, finds who spoke, and writes linked notes"
+        }
+    }
+}
+
 // MARK: - Menu-bar panel
 
 struct MenuBarView: View {
@@ -40,6 +100,7 @@ struct MenuBarView: View {
             if !model.micAllowed { fix("Microphone", "Needed to hear you", model.requestMic) }
             keys
             if let text = updateText { update(text) }
+            MeetingCard(meeting: model.meeting)
             if !model.last.isEmpty { last }
             section("Writing style") {
                 VStack(alignment: .leading, spacing: 7) {

@@ -9,6 +9,11 @@ struct VoicePadApp {
         if CommandLine.arguments.contains("--clean") { cleanTest(); return }
         if let i = CommandLine.arguments.firstIndex(of: "--eval"), i + 1 < CommandLine.arguments.count { askEval(CommandLine.arguments[i + 1]); return }
         if CommandLine.arguments.contains("--ask") { askTest(); return }
+        if let i = CommandLine.arguments.firstIndex(of: "--notes"), i + 1 < CommandLine.arguments.count { notesTest(CommandLine.arguments[i + 1]); return }
+        if let i = CommandLine.arguments.firstIndex(of: "--record-meeting"), i + 1 < CommandLine.arguments.count {
+            recordTest(Double(CommandLine.arguments[i + 1]) ?? 10); return
+        }
+        if let i = CommandLine.arguments.firstIndex(of: "--meeting"), i + 1 < CommandLine.arguments.count { meetingTest(Array(CommandLine.arguments[(i + 1)...])); return }
         if let i = CommandLine.arguments.firstIndex(of: "--render-menu"), i + 1 < CommandLine.arguments.count {
             MainActor.assumeIsolated { renderMenu(to: CommandLine.arguments[i + 1]) }; return
         }
@@ -61,6 +66,58 @@ func selfTest(_ path: String) {
         exit(0)
     }
     dispatchMain()      // model loading reports back on the main queue
+}
+
+/// `VoicePad --notes transcript.txt`: LFM3's notes for a transcript ("Speaker: text" lines), raw and parsed.
+func notesTest(_ path: String) {
+    Task.detached {
+        do {
+            let t = Date(), e = try await Meeting.extract(try String(contentsOfFile: path, encoding: .utf8), asker: Asker())
+            print(String(format: "%.1f s", Date().timeIntervalSince(t)))
+            print("title: \(e.title)\nsummary: \(e.summary)\npoints: \(e.points)\ndecisions: \(e.decisions)")
+            print("actions: \(e.actions.map { "\($0.who) → \($0.what)" })\npeople: \(e.people)\ntopics: \(e.topics)")
+            print("links: \(e.links.map { "\($0.from) -\($0.relation)-> \($0.to)" })")
+        } catch { print("error: \(error)"); exit(1) }
+        exit(0)
+    }
+    dispatchMain()
+}
+
+/// `VoicePad --record-meeting 20`: records a real meeting (mic and system audio) for that many seconds, then
+/// writes its notes into Documents/Meetings, as the menu's Start and Stop do.
+func recordTest(_ seconds: Double) {
+    let voice = Voice(), meeting = Meeting(voice: voice, asker: Asker())
+    voice.load { error in
+        if let error { print("error: \(error)"); exit(1) }
+        meeting.onChange = {
+            print("  \(meeting.state)")
+            switch meeting.state { case .done, .failed: exit(0); default: break }
+        }
+        meeting.start()
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { meeting.stop() }
+    }
+    dispatchMain()
+}
+
+/// `VoicePad --meeting me.wav [them.wav]`: a recorded meeting through speakers, transcript and notes, into a scratch
+/// vault (printed). Run by test-e2e.command on a conversation made with `say` in two voices.
+func meetingTest(_ files: [String]) {
+    let voice = Voice(), asker = Asker()
+    Task.detached {
+        do {
+            let loaded: Error? = await withCheckedContinuation { c in voice.load { c.resume(returning: $0) } }
+            if let loaded { throw loaded }
+            let vault = FileManager.default.temporaryDirectory.appending(path: "VoicePad-meeting-\(UUID().uuidString.prefix(6))")
+            let folder = vault.appending(path: Meeting.stamp(Date()))
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let tracks = files.enumerated().map { (i, f) in (i == 0 ? "Me" : "Them", URL(fileURLWithPath: f)) }
+            let t = Date()
+            let out = try await Meeting.process(folder: folder, tracks: tracks, when: Date(), voice: voice, asker: asker) { print("  \($0)…") }
+            print(String(format: "done in %.1f s: %@", Date().timeIntervalSince(t), out.path))
+        } catch { print("error: \(error)"); exit(1) }
+        exit(0)
+    }
+    dispatchMain()
 }
 
 /// `VoicePad --clean [styling] [prose] [email] < lines.txt`: runs each line (a transcript) through the clean-up, with timings.
@@ -197,6 +254,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let card = NSHostingView(rootView: AnswerCard(model: model)); card.sizingOptions = [.intrinsicContentSize]
         cardPanel.contentView = card
         model.onChange = { [weak self] in self?.refresh() }
+        model.meeting.onChange = { [weak self] in self?.refresh() }
         model.start()
         model.updater.onChange = { [weak model] in guard let model else { return }; model.update = model.updater.state }
         model.updater.installWhenReady = CommandLine.arguments.contains("--update-now")

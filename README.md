@@ -13,6 +13,9 @@ only when a question needs the web.
 - **Everywhere.** Native apps, browsers, Electron apps, terminals: anything with a text cursor.
 - **Ask.** Select text and say "make this more formal", "translate this to Spanish" or "what's the
   total?"; or, with nothing selected, "reply to my landlord saying the heating is broken".
+- **Meetings.** Start a meeting from the menu: VoicePad transcribes you and the call live, works out who
+  spoke, and writes linked notes (summary, decisions, actions, people, topics) into a folder you can open in
+  Obsidian as a knowledge graph.
 - **Quiet.** A menu-bar icon, and a small pill at the bottom of the screen while you talk.
 
 ## Install
@@ -92,6 +95,39 @@ Exactly what is sent: your question as the search query (and the page addresses 
 user agent `VoicePad/0.2 (open-source dictation app for macOS)`. No account, key, cookie or identifier.
 While a lookup runs, the pill shows 🌐 and where the query went. Answers from the web list the pages they
 used, and say so when those pages don't contain the answer.
+
+### Meetings
+
+Press **Start** on the Meeting card in the menu, and **Stop** when the meeting ends. VoicePad records two
+sides: your microphone (**Me**) and everything the Mac plays, which on a call is everyone else (**Them**).
+On speakers, echo cancellation keeps the call from being heard twice. While you talk, a live transcript
+grows in `transcripts/live.md`.
+
+When you stop, VoicePad finds who spoke on each side (pyannote speaker diarization, on the Neural Engine
+through [FluidAudio](https://github.com/FluidInference/FluidAudio)). With one person on a side it keeps
+Me or Them; in a room with several people on one mic, it numbers them (Speaker 1, Speaker 2), and several
+people on the call become Remote 1, Remote 2. Each turn is transcribed again in one piece, and LFM3 writes
+the notes. A 30-minute meeting takes about a minute. The recording is deleted once the notes are written.
+
+Everything goes into `~/Documents/Meetings`, plain markdown that links together:
+
+```
+Meetings/
+  Ontology.md                       the five relations every link uses
+  People/Rahul.md                   a section for each meeting Rahul came up in
+  Topics/Pro plan.md
+  2026-12-13 1530 Pricing review/
+    transcripts/live.md, transcript.md
+    notes/summary.md, decisions.md, actions.md, graph.md
+```
+
+The graph uses five relations: **decided**, **owns**, **mentions**, **blocks** and **follows-up**.
+Keeping the list fixed keeps the graph readable after a hundred meetings. Open the Meetings folder as a
+vault in [Obsidian](https://obsidian.md) to browse it as a graph; any text editor reads it as well.
+
+The first time, macOS asks to let VoicePad record system audio ("System Audio Recording Only"). The two
+speaker models (about 20 MB) download from Hugging Face the first time a meeting ends. Audio never leaves
+the Mac.
 
 ### Writing style
 
@@ -197,6 +233,11 @@ a local socket (same user only): see [docs/pads-protocol.md](docs/pads-protocol.
   Accessibility, VoicePad copies it (⌘C) instead; with nothing selected, some editors copy the whole line.
 - **Synonyms.** macOS's thesaurus is reachable only through private API, so `define` gives meanings and
   spelling but no synonyms.
+- **Meeting speakers.** A side with one voice is Me or Them; voices on the same side are numbered, not
+  named, and two similar voices can be merged into one. Names said in the meeting become People pages, but
+  VoicePad doesn't yet learn which voice is whose.
+- **Meeting notes come from a 1.7B model.** They are a good first draft: check names and numbers, which
+  can be misheard (a name may be spelled the way it sounded).
 - **Size.** All three models ship inside the app, which makes it a 1.4 GB download.
 
 ## Troubleshooting
@@ -231,7 +272,12 @@ Command-line modes of the built app (`build/VoicePad.app/Contents/MacOS/VoicePad
 | `--ask session < Tests/ask-session.txt` | The same in one session, compacting as the app does |
 | `--ask raw < lines` | Bare one-turn chats with LFM3 (Tests/lfm3-parity.txt compares them with Python mlx-vlm) |
 | `--ask --eval Tests/ask-cases.txt` | The Ask eval: pass/fail and latency per case |
-| `--render-menu out.png [dark]` | Draws the menu panel | The Command Line Tools have no Metal compiler, so MLX's GPU kernels come prebuilt from the
+| `--render-menu out.png [dark]` | Draws the menu panel |
+| `--meeting me.wav [them.wav]` | A recorded meeting through speakers, transcript and notes, into a scratch vault |
+| `--notes transcript.txt` | LFM3's notes for a transcript (`Speaker: text` lines), raw and parsed |
+| `--record-meeting 20` | Records a real meeting (mic and system audio) for 20 s, then writes its notes |
+
+The Command Line Tools have no Metal compiler, so MLX's GPU kernels come prebuilt from the
 matching `mlx-metal` release (see `Tools/metal-stub`).
 
 All the code is in `Sources/VoicePad`:
@@ -247,6 +293,8 @@ All the code is in `Sources/VoicePad`:
 | `Ask.swift` | LFM3's chat format, routing, prompts, session budget |
 | `Asker.swift` | LFM3 on MLX: the session's KV cache, tool rounds, compaction |
 | `Tools/` | `calc`, `now`, `define`, `translate`, web search and pages, and the tool-call format |
+| `Meeting.swift` | Meetings: mic and system-audio tracks, live transcript, speakers (FluidAudio), notes |
+| `Notes.swift` | LFM3's meeting notes → markdown files, entity pages and the fixed ontology |
 | `Pads.swift` | The local socket for other apps ([protocol](docs/pads-protocol.md)) |
 | `Model.swift`, `Views.swift`, `Main.swift` | App state, menu, pill, answer card |
 
@@ -260,10 +308,13 @@ All the code is in `Sources/VoicePad`:
 - **LFM3-1.7B** by **Liquid AI**: © Liquid AI, [LFM Open License v1.0](https://huggingface.co/LiquidAI/LFM3-1.7B/blob/main/LICENSE)
   (its LICENSE is included in the app next to the weights). These are open weights under Liquid's own
   licence, not an OSI-approved open-source licence; read it before building on VoicePad commercially.
+- Speaker diarization (meetings): FluidAudio, Apache 2.0, © Fluid Inference; the pyannote Community-1 models
+  it downloads are CC BY 4.0 (© pyannote, Hervé Bredin), converted to Core ML by Fluid Inference.
 - MLX, mlx-swift and mlx-swift-lm: MIT, © Apple. swift-transformers: Apache 2.0, © Hugging Face.
 
 | Model | By | Licence | Used for |
 | --- | --- | --- | --- |
 | Phonon-2 | Fermion Research | CC BY 4.0 (attribution) | Speech to text |
 | S1-mini | Superwhisper | Apache 2.0 with naming clause | Dictation clean-up |
-| LFM3-1.7B | Liquid AI | LFM Open License v1.0 (open weights) | Ask |
+| LFM3-1.7B | Liquid AI | LFM Open License v1.0 (open weights) | Ask, meeting notes |
+| pyannote Community-1 (Core ML) | pyannote, via Fluid Inference | CC BY 4.0 | Who spoke in a meeting |
