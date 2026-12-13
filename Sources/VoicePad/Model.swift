@@ -290,11 +290,18 @@ final class AppModel: ObservableObject {
         answerCopied = true; onChange?()
     }
 
+    /// `--render-menu out.png pill`: a finished answer, to draw the pill.
+    func previewAnswer(replace: Bool, session: Double?) {
+        card = true; answering = false; replaceable = replace; hasSession = session != nil; sessionFill = session ?? 0
+        cardWindow = 10; cardUntil = Date() + 6
+    }
+
     /// About 200 words a minute, at least 8 s.
     static func readTime(_ text: String) -> TimeInterval { max(8, Double(text.split(whereSeparator: \.isWhitespace).count) / 3.3) }
     private func holdCard() {
         answerCopied = false
         cardWindow = Self.readTime(answer); cardUntil = Date() + cardWindow
+        onChange?()                          // the pill swaps "thinking" for the answer's actions: resize it
         tickCard()
     }
     private func tickCard() {
