@@ -103,6 +103,11 @@ sides: your microphone (**Me**) and everything the Mac plays, which on a call is
 On speakers, echo cancellation keeps the call from being heard twice. While you talk, a live transcript
 grows in `transcripts/live.md`.
 
+**All meetings**, on the same card, opens the Meetings window: the list on the left, the meeting's notes,
+transcript (with speakers) or raw live text in the middle, and the knowledge graph on the right, for this
+meeting or all of them. Click a name in the notes or a node in the graph to open its page; point at a node
+to see what it is joined to, and how.
+
 When you stop, VoicePad finds who spoke on each side (pyannote speaker diarization, on the Neural Engine
 through [FluidAudio](https://github.com/FluidInference/FluidAudio)). With one person on a side it keeps
 Me or Them; in a room with several people on one mic, it numbers them (Speaker 1, Speaker 2), and several
@@ -122,8 +127,8 @@ Meetings/
 ```
 
 The graph uses five relations: **decided**, **owns**, **mentions**, **blocks** and **follows-up**.
-Keeping the list fixed keeps the graph readable after a hundred meetings. Open the Meetings folder as a
-vault in [Obsidian](https://obsidian.md) to browse it as a graph; any text editor reads it as well.
+Keeping the list fixed keeps the graph readable after a hundred meetings. The folder also opens as a
+vault in [Obsidian](https://obsidian.md) and any text editor reads it.
 
 The first time, macOS asks to let VoicePad record system audio ("System Audio Recording Only"). The two
 speaker models (about 20 MB) download from Hugging Face the first time a meeting ends. Audio never leaves
@@ -273,6 +278,7 @@ Command-line modes of the built app (`build/VoicePad.app/Contents/MacOS/VoicePad
 | `--ask raw < lines` | Bare one-turn chats with LFM3 (Tests/lfm3-parity.txt compares them with Python mlx-vlm) |
 | `--ask --eval Tests/ask-cases.txt` | The Ask eval: pass/fail and latency per case |
 | `--render-menu out.png [dark]` | Draws the menu panel |
+| `--render-menu out.png meetings <folder> [link] [all] [dark]` | Draws the Meetings window for a meetings folder |
 | `--meeting me.wav [them.wav]` | A recorded meeting through speakers, transcript and notes, into a scratch vault |
 | `--notes transcript.txt` | LFM3's notes for a transcript (`Speaker: text` lines), raw and parsed |
 | `--record-meeting 20` | Records a real meeting (mic and system audio) for 20 s, then writes its notes |
@@ -295,6 +301,7 @@ All the code is in `Sources/VoicePad`:
 | `Tools/` | `calc`, `now`, `define`, `translate`, web search and pages, and the tool-call format |
 | `Meeting.swift` | Meetings: mic and system-audio tracks, live transcript, speakers (FluidAudio), notes |
 | `Notes.swift` | LFM3's meeting notes → markdown files, entity pages and the fixed ontology |
+| `Vault.swift`, `MeetingsWindow.swift` | The Meetings window: reads those files back as a list, documents and a graph |
 | `Pads.swift` | The local socket for other apps ([protocol](docs/pads-protocol.md)) |
 | `Model.swift`, `Views.swift`, `Main.swift` | App state, menu, pill, answer card |
 

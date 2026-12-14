@@ -186,7 +186,7 @@ enum Notes {
 
     /// An entity's page with this meeting's section added (or replaced, when the meeting is processed again).
     static func entityPage(_ existing: String?, entity: String, kind: String, folder: String, title: String, _ e: Extract) -> String {
-        var page = existing ?? "# \(entity)\n\n\(kind). Every meeting it came up in, newest last.\n"
+        var page = existing ?? "# \(entity)\n\n\(kind). Came up in these meetings, newest last.\n"
         let head = "## [[\(folder)/notes/summary|\(title.isEmpty ? folder : title)]]"
         if let r = page.range(of: "\n\(head)\n") {                       // reprocessed: drop the old section
             let end = page.range(of: "\n## ", range: r.upperBound..<page.endIndex)?.lowerBound ?? page.endIndex

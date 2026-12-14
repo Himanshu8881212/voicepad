@@ -12,6 +12,8 @@ final class Meeting: ObservableObject {
 
     @Published private(set) var state = State.idle { didSet { onChange?() } }
     var onChange: (() -> Void)?
+    /// Shows the Meetings window, at this meeting's notes if given.
+    var onOpen: ((URL?) -> Void)?
     private let voice: Voice, asker: Asker
     private var folder: URL?, started = Date()
     private var tracks: [Track] = []

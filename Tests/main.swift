@@ -277,5 +277,36 @@ do {
     check(Notes.name("Q3/Q4: plan?") == "Q3Q4 plan", "file-safe names")
 }
 
+// The Meetings window reads the files back: list, links and graph.
+do {
+    let root = FileManager.default.temporaryDirectory.appending(path: "vault-\(UUID().uuidString)"), v = Vault(root: root)
+    defer { try? FileManager.default.removeItem(at: root) }
+    func put(_ path: String, _ text: String) {
+        let f = root.appending(path: path)
+        try! FileManager.default.createDirectory(at: f.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try! text.write(to: f, atomically: true, encoding: .utf8)
+    }
+    check(v.meetings().isEmpty && v.graph().nodes.isEmpty, "no folder yet")
+    var e = Notes.Extract(); e.title = "Pricing review"; e.summary = "Rahul raised the Pro plan."
+    e.people = ["Rahul", "Priya"]; e.topics = ["Pro plan"]; e.decisions = ["Pro plan goes to 20"]; e.actions = [("Rahul", "send the sheet to Priya")]
+    e.links = [.init(from: "Rahul", relation: "owns", to: "Pro plan"), .init(from: "Rahul", relation: "owns", to: "send the sheet to Priya")]
+    let a = "2026-12-13 1530 Pricing review"
+    for (f, t) in Notes.meetingFiles(e, folder: a, when: "Dec 13", speakers: ["Me"]) { put("\(a)/notes/\(f)", t) }
+    for n in e.people { put("People/\(n).md", "# \(n)") }
+    put("Topics/Pro plan.md", "# Pro plan"); put("2026-12-14 0900/transcripts/live.md", "# Live"); put("Ontology.md", "x")
+    check(v.meetings().map(\.title) == ["Meeting", "Pricing review"] && v.meetings().map(\.hasNotes) == [false, true], "newest first: \(v.meetings())")
+    check(v.resolve("Rahul") == "People/Rahul" && v.resolve("Pro plan") == "Topics/Pro plan" && v.resolve("\(a)/notes/summary") != nil, "links resolve")
+    check(v.resolve("../x") == nil && v.resolve("/etc/hosts") == nil && v.resolve("Nobody") == nil, "links stay in the vault")
+    let g = v.graph(a)
+    check(g.nodes.count == 4 && g.edges.filter { $0.relation == "owns" } == [.init(from: "People/Rahul", to: "Topics/Pro plan", relation: "owns")],
+          "graph: the meeting, its people and topics, named relations, no tasks as nodes: \(g)")
+    check(g == v.graph(), "one meeting with notes: the whole graph is its graph")
+    let at = Vault.layout(g)
+    check(at.count == 4 && at.values.allSatisfy { (0...1).contains($0.x) && (0...1).contains($0.y) } && Set(at.values.map { "\($0)" }).count == 4, "layout in view: \(at)")
+    let page = v.notes(a) ?? ""
+    check(page.contains("## Decisions") && page.contains("- [ ] **[[Rahul]]**") && !page.contains("|Transcript]]"), "notes as one page: \(page)")
+    check(Vault.markdown("see [[A/b c|B]] and [[Rahul]].") == "see [B](voicepad-note:A%2Fb%20c) and [Rahul](voicepad-note:Rahul).", "wikilinks: \(Vault.markdown("see [[A/b c|B]] and [[Rahul]]."))")
+}
+
 if failures > 0 { print("\(failures) test(s) failed"); exit(1) }
 print("  core tests passed")
