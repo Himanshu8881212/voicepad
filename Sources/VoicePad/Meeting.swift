@@ -25,6 +25,9 @@ final class Meeting: ObservableObject {
 
     var recording: Bool { if case .recording = state { true } else { false } }
 
+    /// True while this meeting is being recorded or its notes are being written: its files must stay where they are.
+    func writes(_ name: String) -> Bool { state.busy != .idle && name.hasPrefix(Self.stamp(started)) }
+
     func start() {
         guard case .idle = state.busy else { return }
         started = Date()

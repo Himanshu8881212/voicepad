@@ -326,6 +326,20 @@ do {
     check((try? v.move(v.meetings()[1], to: "../out")) == nil && Vault.group("People") == nil && Vault.group("2026-12-13 1530") == nil && Vault.group(" A/B ") == "AB", "safe folder names")
     check(try! v.move(v.meetings()[1], to: nil) == a && !FileManager.default.fileExists(atPath: root.appending(path: "Client X").path), "out again, the empty folder is gone")
     check(Vault.links(v.read("People/Rahul.md")!) == ["\(a)/notes/summary"], "links back")
+    // Deleting: the meeting leaves the pages it was on; a page with nothing else goes, one with the user's own words stays.
+    let b = "2026-12-15 1000 Second"
+    put("\(b)/notes/summary.md", "# Second")
+    for (n, kind) in [("People/Rahul", "Person"), ("People/Priya", "Person"), ("Topics/Pro plan", "Topic")] {
+        put("\(n).md", Notes.entityPage(nil, entity: String(n.split(separator: "/")[1]), kind: kind, folder: a, title: e.title, e))
+    }
+    put("People/Rahul.md", Notes.entityPage(v.read("People/Rahul.md"), entity: "Rahul", kind: "Person", folder: b, title: "Second", e))
+    put("Topics/Pro plan.md", v.read("Topics/Pro plan.md")!.replacingOccurrences(of: "\n\n## ", with: "\n\nMy own line.\n\n## "))
+    let inX = try! v.move(v.meetings().first { $0.folder == a }!, to: "X")
+    try! v.delete(v.meetings().first { $0.folder == inX }!) { try FileManager.default.removeItem(at: $0) }
+    check(v.meetings().map(\.folder) == [b, "2026-12-14 0900"] && !FileManager.default.fileExists(atPath: root.appending(path: "X").path), "deleted, with its empty folder: \(v.meetings())")
+    check(v.read("People/Priya.md") == nil && Vault.links(v.read("People/Rahul.md")!).first == "\(b)/notes/summary" && !v.read("People/Rahul.md")!.contains(a), "pages forget it: \(v.read("People/Rahul.md") ?? "")")
+    check(v.read("Topics/Pro plan.md")?.contains("My own line.") == true && !v.read("Topics/Pro plan.md")!.contains(a), "the user's words stay")
+    check(Notes.bare("# Priya\n\nPerson. Every meeting it came up in, newest last.\n") && !Notes.bare("# Priya\n\nMet her in Pune.\n"), "a page from 0.3.0 is empty too")
     check(Vault.markdown("see [[A/b c|B]] and [[Rahul]].") == "see [B](voicepad-note:A%2Fb%20c) and [Rahul](voicepad-note:Rahul).", "wikilinks: \(Vault.markdown("see [[A/b c|B]] and [[Rahul]]."))")
 }
 

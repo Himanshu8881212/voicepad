@@ -239,18 +239,29 @@ enum Notes {
 
     /// An entity's page with this meeting's section added (or replaced, when the meeting is processed again).
     static func entityPage(_ existing: String?, entity: String, kind: String, folder: String, title: String, _ e: Extract) -> String {
-        var page = existing ?? "# \(entity)\n\n\(kind). Came up in these meetings, newest last.\n"
+        var page = existing ?? "# \(entity)\n\n\(kind)\(intro)\n"
         let head = "## [[\(folder)/notes/summary|\(title.isEmpty ? folder : title)]]"
-        if let r = page.range(of: "\n\(head)\n") {                       // reprocessed: drop the old section
-            let end = page.range(of: "\n## ", range: r.upperBound..<page.endIndex)?.lowerBound ?? page.endIndex
-            page.removeSubrange(r.lowerBound..<end)
-        }
+        page = without(folder, page)                                    // reprocessed: drop the old section
         let same = { (s: String) in name(s).caseInsensitiveCompare(entity) == .orderedSame }
         var facts = e.links.filter { same($0.from) || same($0.to) }.map { "- \(ref($0.from, e)) → \($0.relation) → \(ref($0.to, e))" }
         facts += e.actions.filter { same($0.who) || $0.what.localizedCaseInsensitiveContains(entity) }.map { "- Action: \(linked($0.what, e))" }
         facts += e.decisions.filter { $0.localizedCaseInsensitiveContains(entity) }.map { "- Decided: \(linked($0, e))" }
         if facts.isEmpty { facts = ["- Came up."] }
         return page.trimmingCharacters(in: .newlines) + "\n\n\(head)\n\n\(facts.joined(separator: "\n"))\n"
+    }
+
+    private static let intro = ". Came up in these meetings, newest last."
+
+    /// An entity's page without a meeting's section.
+    static func without(_ folder: String, _ page: String) -> String {
+        guard let r = page.range(of: "\n## [[\(folder)/notes/summary") else { return page }
+        let end = page.range(of: "\n## ", range: r.upperBound..<page.endIndex)?.lowerBound ?? page.endIndex
+        return page.replacingCharacters(in: r.lowerBound..<end, with: "")
+    }
+    /// True when nothing is left on an entity's page but what VoicePad starts it with.
+    static func bare(_ page: String) -> Bool {
+        let lines = page.split(separator: "\n").filter { !$0.allSatisfy(\.isWhitespace) }
+        return lines.count <= 2 && lines.first?.hasPrefix("# ") != false && lines.dropFirst().allSatisfy { $0.hasSuffix(", newest last.") }      // 0.3.0 worded it differently
     }
 
     static let ontology = """
