@@ -237,7 +237,7 @@ func askTest() {
     dispatchMain()
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let model = AppModel()
     private var item: NSStatusItem?
     private let panel = FloatingPanel(key: true), pill = FloatingPanel(), cardPanel = FloatingPanel()
@@ -255,6 +255,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         cardPanel.contentView = card
         model.onChange = { [weak self] in self?.refresh() }
         model.meeting.onChange = { [weak self] in self?.refresh() }
+        model.meeting.onOpen = { [weak self] in self?.openMeetings($0) }
         model.start()
         model.updater.onChange = { [weak model] in guard let model else { return }; model.update = model.updater.state }
         model.updater.installWhenReady = CommandLine.arguments.contains("--update-now")
@@ -299,6 +300,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         cardPanel.setFrame(NSRect(x: base.midX - size.width / 2, y: base.maxY + 10, width: size.width, height: size.height), display: true)
         cardPanel.orderFrontRegardless()
     }
+
+    private var meetings: (window: NSWindow, model: MeetingsModel)?
+    /// The Meetings window: every meeting's notes, transcript and graph.
+    private func openMeetings(_ notes: URL?) {
+        closePanel()
+        let m = meetings ?? {
+            let model = MeetingsModel(vault: Vault(root: Meeting.vault))
+            let w = MeetingsView.window(); w.center(); w.setFrameAutosaveName("Meetings")
+            return (w, model)
+        }()
+        // The view is dropped on close (windowWillClose), so nothing reads the folder while the window is shut.
+        if m.window.contentView as? NSHostingView<MeetingsView> == nil {
+            m.window.contentView = NSHostingView(rootView: MeetingsView(model: m.model, meeting: model.meeting)); m.window.delegate = self
+        }
+        meetings = m
+        m.model.refresh()
+        if let notes { m.model.select(notes.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent) }
+        NSApp.activate(ignoringOtherApps: true); m.window.makeKeyAndOrderFront(nil)
+    }
+    func windowWillClose(_ n: Notification) { meetings?.window.contentView = NSView() }
 
     private func openPanel() {
         NSApp.activate(ignoringOtherApps: true)

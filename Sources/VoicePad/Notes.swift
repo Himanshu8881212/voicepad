@@ -7,7 +7,7 @@ import Foundation
 ///   Ontology.md                          the fixed relation types
 ///   People/Rahul.md, Topics/Pricing.md   one page per entity, a section per meeting it came up in
 ///   2026-12-13 1530 Pricing review/
-///     transcripts/live.md, transcript.md
+///     transcripts/transcript.md
 ///     notes/summary.md, decisions.md, actions.md, graph.md
 enum Notes {
     /// The ontology: every link is one of these, so the graph stays readable after a hundred meetings.
@@ -26,28 +26,82 @@ enum Notes {
         }
     }
 
-    /// The transcript first, then plain markdown sections to fill: LFM3 (1.7B) writes notes in its own habit
-    /// (headings and bullets) cleanly, while a tag format or a worked example made it reason aloud or copy the example.
-    static func prompt(_ transcript: String) -> String {
-        """
-        \(Ask.clip(transcript, max: 120_000))
+    /// What LFM3 (1.7B) is asked about the transcript, a plain question at a time. All of it in one prompt, however
+    /// laid out, made it reason aloud or repeat the instructions as soon as a meeting was messy.
+    static let questions: [(section: String, ask: String, start: String)] = [
+        ("Summary", "Summarize this meeting in two or three sentences.", "The meeting "),
+        ("Title", "Give this meeting a title of 2 to 6 words. Reply with only the title.", ""),
+        ("Key points", "List the key points as short bullets.", "- "),
+        ("Actions", "Which tasks will someone do after this meeting? One bullet each, as: - Name: task. If there are none, reply None.", "- "),
+        ("Decisions", "What was decided in this meeting? List the decisions as bullets. If there were none, reply None.", "- "),
+        ("People", "Which people are mentioned by name? List only the names as bullets. If there were none, reply None.", "- "),
+        ("Topics", "Which projects, products or subjects did they discuss? List up to 6 as bullets of 1 to 3 words.", "- "),
+    ]
+    static func context(_ transcript: String) -> String { "Transcript of a meeting:\n\n\(Ask.clip(transcript, max: 120_000))" }
 
-        Write notes for this meeting with exactly these headings:
-        # Title
-        (2 to 6 words)
-        # Summary
-        (2 to 3 sentences)
-        # Key points
-        # Decisions
-        # Actions
-        (each as: - name: task)
-        # People
-        (names that were said)
-        # Topics
-        (projects, products and subjects, 1 to 3 words each)
-        # Links
-        (each as: - subject | relation | object, relation one of \(relations.joined(separator: ", ")))
-        """
+    /// The bullets at the start of an answer: not what follows the list, and nothing when it opens by saying there are none.
+    static func bullets(_ answer: String) -> [String] {
+        var out: [String] = []
+        for l in answer.split(whereSeparator: \.isNewline).map({ $0.trimmingCharacters(in: .whitespaces) }) where !l.isEmpty {
+            guard let f = l.first, "-*•".contains(f), !l.hasPrefix("**") else { break }
+            let item = String(l.dropFirst()).trimmingCharacters(in: .whitespaces)
+            let words = item.lowercased().split { !$0.isLetter }
+            let nothing = ["other", "additional", "further", "more", "explicit", "specific", "clear", "formal", "decisions", "decision", "tasks", "people", "names"]
+            if words.first == "none" || (words.first == "no" && words.count > 1 && nothing.contains(String(words[1]))) || out.contains(item) { break }
+            if !item.isEmpty, !item.contains("[") { out.append(item) }      // "[Name]: …" is the format, not an answer
+        }
+        return Array(out.prefix(8))
+    }
+    /// While an answer streams (its first bullet is already there): true once it is past its list.
+    static func listEnded(_ text: String) -> Bool {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        guard lines.count > 1 else { return false }
+        if lines.count > 10 { return true }
+        let now = lines.last!.trimmingCharacters(in: .whitespaces)
+        return now.first.map { !"-*•".contains($0) || now.hasPrefix("**") } ?? false
+    }
+
+    /// The answers → notes, checked against the transcript: people must have been named in it, a task with an owner
+    /// is an action and not a decision, and names that come up in one fact are joined in the graph.
+    static func assemble(_ answers: [String], transcript: String) -> Extract {
+        var e = parse(zip(questions, answers).map { q, a in
+            // An answer's own headings would end its section.
+            "# \(q.section)\n" + a.split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") }.joined(separator: "\n")
+        }.joined(separator: "\n"))
+        e.people.removeAll { !transcript.contains($0) || $0.first?.isLowercase == true }
+        e.topics = Array(e.topics.filter { t in
+            t.split(separator: " ").count <= 5 && !t.contains(",")
+                && t.split(separator: " ").contains { $0.count > 2 && transcript.localizedCaseInsensitiveContains($0.prefix(5)) }
+        }.prefix(6))
+        e.decisions.removeAll { owner($0) != nil || $0.lowercased().hasPrefix("there ") }
+        // Next to tasks with an owner, the ones without are remarks ("The update is blocked until…").
+        if e.actions.contains(where: { !$0.who.isEmpty }) { e.actions.removeAll { $0.who.isEmpty } }
+        e.actions = e.actions.enumerated().filter { i, a in !e.actions[..<i].contains { $0 == a } }.map(\.element)
+        e.links.removeAll { l in !e.people.contains(l.from) }
+        return e
+    }
+
+    /// "Meera will inspect the parts" → Meera, inspect the parts.
+    static func owner(_ s: String) -> (who: String, what: String)? {
+        for verb in [" will ", " is to ", " to "] {
+            if let r = s.range(of: verb), s[..<r.lowerBound].split(separator: " ").count <= 2, s.first?.isUppercase == true,
+               verb != " to " || speaker(String(s[..<r.lowerBound])) {
+                return (String(s[..<r.lowerBound]), String(s[r.upperBound...]))
+            }
+        }
+        return nil
+    }
+
+    /// Two names in one point, decision or action that the model left apart are joined as "mentions".
+    static func joinMentions(_ e: inout Extract) {
+        let names = e.people + e.topics
+        for fact in e.points + e.decisions + e.actions.map({ "\($0.who) \($0.what)" }) {
+            let here = names.filter { fact.localizedCaseInsensitiveContains($0) }
+            for (i, a) in here.enumerated() { for b in here.dropFirst(i + 1)
+                where !e.links.contains(where: { ($0.from == a && $0.to == b) || ($0.from == b && $0.to == a) }) {
+                e.links.append(Link(from: a, relation: "mentions", to: b))
+            } }
+        }
     }
 
     /// Reads LFM3's markdown: a section per heading, a bullet per item. Asides in parentheses go, speaker labels are
@@ -69,9 +123,10 @@ enum Notes {
             }
             if line.hasPrefix("---") || line.hasPrefix("*Note") || line.hasPrefix("(") { continue }
             var item = line
-            while let f = item.first, "-*•0123456789. ".contains(f) { item.removeFirst() }      // bullets and numbering
+            if let r = item.range(of: #"^([-*•\s]|\d+[.)]\s)+"#, options: .regularExpression) { item.removeSubrange(r) } // bullets and numbering
             item = plain(item)
-            guard !item.isEmpty else { continue }
+            let bare = item.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+            guard !item.isEmpty, bare != "none", !bare.hasPrefix("none "), section == "summary" || item.count < 240 else { continue }
             switch section {
             case "title": if e.title.isEmpty { e.title = item }
             case "summary": e.summary += (e.summary.isEmpty ? "" : " ") + item
@@ -81,14 +136,14 @@ enum Notes {
                 if let c = item.firstIndex(of: ":"), item.distance(from: item.startIndex, to: c) < 40 {
                     e.actions.append((String(item[..<c]).trimmingCharacters(in: .whitespaces),
                                       String(item[item.index(after: c)...]).trimmingCharacters(in: .whitespaces)))
-                } else { e.actions.append(("", item)) }
-            case "people": if !speaker(item) { add(&e.people, name(item)) }
+                } else { e.actions.append(owner(item) ?? ("", item)) }
+            case "people": if !speaker(name(item)) { add(&e.people, name(item)) }
             case "topics": add(&e.topics, name(item))
             case "links": links.append(item)
             default: continue
             }
         }
-        e.title = plain(e.title)
+        e.title = plain(e.title).trimmingCharacters(in: CharacterSet(charactersIn: "\"“”'."))
         e.people.removeAll { p in e.topics.contains { $0.caseInsensitiveCompare(p) == .orderedSame } } // one page per name
         parseLinks(links.joined(separator: "\n"), into: &e)
         for a in e.actions where e.people.contains(where: { $0.caseInsensitiveCompare(a.who) == .orderedSame }) {
@@ -109,18 +164,16 @@ enum Notes {
 
     /// A second, short pass for the graph: the notes (not the transcript) and the names found in them. Asked in the
     /// same breath as the notes, LFM3 left links out or echoed the format.
-    static func linkPrompt(_ e: Extract) -> String? {
+    static func linkPrompt(_ e: Extract) -> (notes: String, ask: String)? {
         let names = e.people + e.topics
         guard names.count > 1 else { return nil }
         let notes = ([e.summary] + e.points + e.decisions + e.actions.map { "\($0.who): \($0.what)" }).joined(separator: "\n")
-        return """
-            \(notes)
-
+        return (notes, """
             Names: \(names.joined(separator: "; "))
 
             How are these names related in the notes above? One line each, as: name | relation | name
             Relation is one of: \(relations.joined(separator: ", ")). Use only the names listed.
-            """
+            """)
     }
 
     /// Links between known names only, so the graph never grows nodes from a stray phrase.
@@ -186,7 +239,7 @@ enum Notes {
 
     /// An entity's page with this meeting's section added (or replaced, when the meeting is processed again).
     static func entityPage(_ existing: String?, entity: String, kind: String, folder: String, title: String, _ e: Extract) -> String {
-        var page = existing ?? "# \(entity)\n\n\(kind). Every meeting it came up in, newest last.\n"
+        var page = existing ?? "# \(entity)\n\n\(kind). Came up in these meetings, newest last.\n"
         let head = "## [[\(folder)/notes/summary|\(title.isEmpty ? folder : title)]]"
         if let r = page.range(of: "\n\(head)\n") {                       // reprocessed: drop the old section
             let end = page.range(of: "\n## ", range: r.upperBound..<page.endIndex)?.lowerBound ?? page.endIndex

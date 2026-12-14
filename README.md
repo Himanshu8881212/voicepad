@@ -101,13 +101,21 @@ used, and say so when those pages don't contain the answer.
 Press **Start** on the Meeting card in the menu, and **Stop** when the meeting ends. VoicePad records two
 sides: your microphone (**Me**) and everything the Mac plays, which on a call is everyone else (**Them**).
 On speakers, echo cancellation keeps the call from being heard twice. While you talk, a live transcript
-grows in `transcripts/live.md`.
+grows in `transcripts/transcript.md`.
+
+**Open notes and transcripts**, on the same card, opens the Meetings window: the list on the left, the
+meeting's notes or transcript in the middle (live while the meeting runs, with speakers after), and the
+knowledge graph on the right, for this meeting or all of them. Click a name in the notes or a node in the graph to open its page; point at a node
+to see what it is joined to, and how.
 
 When you stop, VoicePad finds who spoke on each side (pyannote speaker diarization, on the Neural Engine
 through [FluidAudio](https://github.com/FluidInference/FluidAudio)). With one person on a side it keeps
 Me or Them; in a room with several people on one mic, it numbers them (Speaker 1, Speaker 2), and several
 people on the call become Remote 1, Remote 2. Each turn is transcribed again in one piece, and LFM3 writes
 the notes. A 30-minute meeting takes about a minute. The recording is deleted once the notes are written.
+
+To keep related meetings together, put them in a folder (a client, a project): right-click a meeting, use the
+folder button beside its title, or drag it onto a folder. It is a real folder on disk, and links follow the meeting.
 
 Everything goes into `~/Documents/Meetings`, plain markdown that links together:
 
@@ -117,13 +125,13 @@ Meetings/
   People/Rahul.md                   a section for each meeting Rahul came up in
   Topics/Pro plan.md
   2026-12-13 1530 Pricing review/
-    transcripts/live.md, transcript.md
+    transcripts/transcript.md
     notes/summary.md, decisions.md, actions.md, graph.md
 ```
 
 The graph uses five relations: **decided**, **owns**, **mentions**, **blocks** and **follows-up**.
-Keeping the list fixed keeps the graph readable after a hundred meetings. Open the Meetings folder as a
-vault in [Obsidian](https://obsidian.md) to browse it as a graph; any text editor reads it as well.
+Keeping the list fixed keeps the graph readable after a hundred meetings. The folder also opens as a
+vault in [Obsidian](https://obsidian.md) and any text editor reads it.
 
 The first time, macOS asks to let VoicePad record system audio ("System Audio Recording Only"). The two
 speaker models (about 20 MB) download from Hugging Face the first time a meeting ends. Audio never leaves
@@ -295,6 +303,7 @@ All the code is in `Sources/VoicePad`:
 | `Tools/` | `calc`, `now`, `define`, `translate`, web search and pages, and the tool-call format |
 | `Meeting.swift` | Meetings: mic and system-audio tracks, live transcript, speakers (FluidAudio), notes |
 | `Notes.swift` | LFM3's meeting notes → markdown files, entity pages and the fixed ontology |
+| `Vault.swift`, `MeetingsWindow.swift` | The Meetings window: reads those files back as a list, documents and a graph |
 | `Pads.swift` | The local socket for other apps ([protocol](docs/pads-protocol.md)) |
 | `Model.swift`, `Views.swift`, `Main.swift` | App state, menu, pill, answer card |
 

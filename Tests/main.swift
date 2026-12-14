@@ -274,7 +274,59 @@ do {
     check(l.links.suffix(2) == [Notes.Link(from: "Priya", relation: "decided", to: "Pro plan"), Notes.Link(from: "Rahul", relation: "mentions", to: "Priya")],
           "graph links between known names only: \(l.links)")
     check(Notes.linkPrompt(Notes.Extract()) == nil, "no graph pass without two names")
+    // Answers are cut where the list ends, and checked against what was said.
+    check(Notes.bullets("- Rahul\n- Priya  \n\nActually, only names:\n- Me") == ["Rahul", "Priya"], "a list stops at the first comment")
+    check(Notes.bullets("- No explicit decisions were made.\n- The talk was about cars.").isEmpty && Notes.bullets("- None").isEmpty, "none is an empty list")
+    check(Notes.bullets("- 4 of 20 are bad\n- No price change\n- [Name]: do it\n- No other decisions were made.") == ["4 of 20 are bad", "No price change"], "placeholders and closing remarks go")
+    check(Notes.parse("# Key points\n- 4 of 20 are bad\n2. Two").points == ["4 of 20 are bad", "Two"], "numbering goes, counts stay")
+    check(!Notes.listEnded("Rahul\n- Pri") && !Notes.listEnded("Rahul\n") && Notes.listEnded("Rahul\nActually"), "streaming stops past the list")
+    var m = Notes.assemble(["They met.", "\"Gearbox plan\"", "- The gearbox waits for Meera", "- Meera will inspect the gearbox\n- Me: write to the customer\n- Me: write to the customer\n- The van is blocked",
+                            "- Meera will inspect it\n- Keep the date", "- Meera\n- Me\n- The customer\n- Anna", "- Gearbox"], transcript: "Me: Meera checks the gearbox for the customer.")
+    check(m.title == "Gearbox plan" && m.people == ["Meera"] && m.decisions == ["Keep the date"], "people were named, tasks aren't decisions: \(m)")
+    check(m.actions.map(\.who) == ["Meera", "Me"] && m.actions[0].what == "inspect the gearbox", "owners: \(m.actions)")
+    Notes.joinMentions(&m)
+    check(m.links.contains(.init(from: "Meera", relation: "mentions", to: "Gearbox")), "names in one fact are joined: \(m.links)")
     check(Notes.name("Q3/Q4: plan?") == "Q3Q4 plan", "file-safe names")
+}
+
+// The Meetings window reads the files back: list, links and graph.
+do {
+    let root = FileManager.default.temporaryDirectory.appending(path: "vault-\(UUID().uuidString)"), v = Vault(root: root)
+    defer { try? FileManager.default.removeItem(at: root) }
+    func put(_ path: String, _ text: String) {
+        let f = root.appending(path: path)
+        try! FileManager.default.createDirectory(at: f.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try! text.write(to: f, atomically: true, encoding: .utf8)
+    }
+    check(v.meetings().isEmpty && v.graph().nodes.isEmpty, "no folder yet")
+    var e = Notes.Extract(); e.title = "Pricing review"; e.summary = "Rahul raised the Pro plan."
+    e.people = ["Rahul", "Priya"]; e.topics = ["Pro plan"]; e.decisions = ["Pro plan goes to 20"]; e.actions = [("Rahul", "send the sheet to Priya")]
+    e.links = [.init(from: "Rahul", relation: "owns", to: "Pro plan"), .init(from: "Rahul", relation: "owns", to: "send the sheet to Priya")]
+    let a = "2026-12-13 1530 Pricing review"
+    for (f, t) in Notes.meetingFiles(e, folder: a, when: "Dec 13", speakers: ["Me"]) { put("\(a)/notes/\(f)", t) }
+    for n in e.people { put("People/\(n).md", "# \(n)") }
+    put("Topics/Pro plan.md", "# Pro plan"); put("2026-12-14 0900/transcripts/transcript.md", "# Live"); put("Ontology.md", "x")
+    check(v.meetings().map(\.title) == ["Meeting", "Pricing review"] && v.meetings().map(\.hasNotes) == [false, true], "newest first: \(v.meetings())")
+    check(v.resolve("Rahul") == "People/Rahul" && v.resolve("Pro plan") == "Topics/Pro plan" && v.resolve("\(a)/notes/summary") != nil, "links resolve")
+    check(v.resolve("../x") == nil && v.resolve("/etc/hosts") == nil && v.resolve("Nobody") == nil, "links stay in the vault")
+    let g = v.graph(a)
+    check(g.nodes.count == 4 && g.edges.filter { $0.relation == "owns" } == [.init(from: "People/Rahul", to: "Topics/Pro plan", relation: "owns")],
+          "graph: the meeting, its people and topics, named relations, no tasks as nodes: \(g)")
+    check(g == v.graph(), "one meeting with notes: the whole graph is its graph")
+    let at = Vault.layout(g)
+    check(at.count == 4 && at.values.allSatisfy { (0...1).contains($0.x) && (0...1).contains($0.y) } && Set(at.values.map { "\($0)" }).count == 4, "layout in view: \(at)")
+    let page = v.notes(a) ?? ""
+    check(page.contains("## Decisions") && page.contains("- [ ] **[[Rahul]]**") && !page.contains("|Transcript]]"), "notes as one page: \(page)")
+    // Folders: a meeting moves with its links, and an empty folder goes.
+    put("People/Rahul.md", "# Rahul\n\n## [[\(a)/notes/summary|Pricing review]]\n")
+    let moved = try! v.move(v.meetings()[1], to: "Client X")
+    check(moved == "Client X/\(a)" && v.meetings().map(\.group) == [nil, "Client X"] && v.meetings()[1].title == "Pricing review", "in a folder: \(v.meetings())")
+    check(Vault.links(v.read("People/Rahul.md")!).allSatisfy { v.resolve($0) != nil } && Vault.links(v.read("\(moved)/notes/summary.md")!).contains("\(moved)/notes/decisions"), "links follow")
+    check(v.graph().nodes.count == 4 && v.notes(moved) == page, "same graph and notes from a folder")
+    check((try? v.move(v.meetings()[1], to: "../out")) == nil && Vault.group("People") == nil && Vault.group("2026-12-13 1530") == nil && Vault.group(" A/B ") == "AB", "safe folder names")
+    check(try! v.move(v.meetings()[1], to: nil) == a && !FileManager.default.fileExists(atPath: root.appending(path: "Client X").path), "out again, the empty folder is gone")
+    check(Vault.links(v.read("People/Rahul.md")!) == ["\(a)/notes/summary"], "links back")
+    check(Vault.markdown("see [[A/b c|B]] and [[Rahul]].") == "see [B](voicepad-note:A%2Fb%20c) and [Rahul](voicepad-note:Rahul).", "wikilinks: \(Vault.markdown("see [[A/b c|B]] and [[Rahul]]."))")
 }
 
 if failures > 0 { print("\(failures) test(s) failed"); exit(1) }

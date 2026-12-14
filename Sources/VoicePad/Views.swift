@@ -12,12 +12,38 @@ extension View {
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
         }
     }
-    @ViewBuilder func glassButton(prominent: Bool = false) -> some View {
+    @ViewBuilder func glassButton(prominent: Bool = false, shape: ButtonBorderShape = .capsule) -> some View {
         if #available(macOS 26, *) {
-            if prominent { buttonStyle(.glassProminent) } else { buttonStyle(.glass) }
+            if prominent { buttonStyle(.glassProminent).buttonBorderShape(shape) } else { buttonStyle(.glass).buttonBorderShape(shape) }
         } else {
-            if prominent { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) }
+            if prominent { buttonStyle(.borderedProminent).buttonBorderShape(shape) } else { buttonStyle(.bordered).buttonBorderShape(shape) }
         }
+    }
+}
+
+extension View {
+    /// A panel set into a sheet of glass.
+    func pane() -> some View {
+        background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.primary.opacity(0.045)))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.06)))
+    }
+}
+
+/// A glass capsule of choices; the system's segmented control is opaque.
+struct GlassTabs<T: Hashable>: View {
+    let items: [(T, String)], on: T
+    var fill = false
+    let pick: (T) -> Void
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(items, id: \.0) { tag, name in
+                Button { pick(tag) } label: {
+                    Text(name).font(.system(size: 12, weight: on == tag ? .semibold : .regular)).foregroundStyle(on == tag ? .primary : .secondary)
+                        .padding(.horizontal, fill ? 2 : 12).frame(maxWidth: fill ? .infinity : nil).frame(height: 24).lineLimit(1)
+                        .background(Capsule().fill(.primary.opacity(on == tag ? 0.14 : 0))).contentShape(Capsule())
+                }.buttonStyle(.plain).accessibilityAddTraits(on == tag ? .isSelected : [])
+            }
+        }.padding(2).fixedSize(horizontal: !fill, vertical: true).glass(14)
     }
 }
 
@@ -28,13 +54,14 @@ struct MeetingCard: View {
     @ObservedObject var meeting: Meeting
 
     var body: some View {
+        VStack(spacing: 0) {
         HStack(spacing: 10) {
             Image(systemName: icon).foregroundStyle(meeting.recording ? .red : .secondary).frame(width: 18)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.system(size: 13, weight: .medium))
                 if meeting.recording, case .recording(let since) = meeting.state {
                     TimelineView(.periodic(from: .now, by: 1)) { t in
-                        Text("\(Meeting.clock(t.date.timeIntervalSince(since))) · live transcript in Documents/Meetings")
+                        Text("\(Meeting.clock(t.date.timeIntervalSince(since))) · open to read along")
                             .font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                 } else {
@@ -46,11 +73,20 @@ struct MeetingCard: View {
             case .recording: Button("Stop") { meeting.stop() }.glassButton(prominent: true).tint(.red).controlSize(.small)
             case .processing: ProgressView().controlSize(.small)
             case .done(let url):
-                Button("Open") { NSWorkspace.shared.open(url); meeting.dismiss() }.glassButton().controlSize(.small)
+                Button("Open") { meeting.onOpen?(url); meeting.dismiss() }.glassButton().controlSize(.small)
             default: Button("Start") { meeting.start() }.glassButton(prominent: true).controlSize(.small)
             }
         }
         .padding(12)
+        Rectangle().fill(.primary.opacity(0.07)).frame(height: 1).padding(.leading, 12)
+        Button { meeting.onOpen?(nil) } label: {
+            HStack {
+                Text("Open notes and transcripts").font(.system(size: 12.5))
+                Spacer()
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary)
+            }.padding(.horizontal, 12).padding(.vertical, 9).contentShape(Rectangle())
+        }.buttonStyle(.plain).help("Every meeting's notes, transcript and knowledge graph")
+        }
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(meeting.recording ? Color.red.opacity(0.08) : .primary.opacity(0.045)))
     }
 
@@ -104,9 +140,7 @@ struct MenuBarView: View {
             if !model.last.isEmpty { last }
             section("Writing style") {
                 VStack(alignment: .leading, spacing: 7) {
-                    Picker("Style", selection: $model.styling) {
-                        ForEach(Self.styles, id: \.tag) { Text($0.name).tag($0.tag) }
-                    }.pickerStyle(.segmented).labelsHidden().controlSize(.small)
+                    GlassTabs(items: Self.styles.map { ($0.tag, $0.name) }, on: model.styling, fill: true) { model.styling = $0 }
                     Text(Self.styles.first { $0.tag == model.styling }?.hint ?? "")
                         .font(.system(size: 11)).foregroundStyle(.secondary)
                     Text("Spoken lists become bullet points. In Mail and webmail, greeting, body and sign-off get their own lines.")

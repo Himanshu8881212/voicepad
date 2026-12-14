@@ -12,6 +12,8 @@ final class Meeting: ObservableObject {
 
     @Published private(set) var state = State.idle { didSet { onChange?() } }
     var onChange: (() -> Void)?
+    /// Shows the Meetings window, at this meeting's notes if given.
+    var onOpen: ((URL?) -> Void)?
     private let voice: Voice, asker: Asker
     private var folder: URL?, started = Date()
     private var tracks: [Track] = []
@@ -30,7 +32,8 @@ final class Meeting: ObservableObject {
         do {
             try FileManager.default.createDirectory(at: dir.appending(path: "transcripts"), withIntermediateDirectories: true)
             try FileManager.default.createDirectory(at: dir.appending(path: "audio"), withIntermediateDirectories: true)
-            try "# Live transcript\n\n".write(to: dir.appending(path: "transcripts/live.md"), atomically: true, encoding: .utf8)
+            // Written live, then replaced by the one with speakers.
+            try "# Transcript\n\n".write(to: dir.appending(path: "transcripts/transcript.md"), atomically: true, encoding: .utf8)
             let me = try Track("Me", dir.appending(path: "audio/me.caf")) { [weak self] in self?.heard($0, $1, $2) }
             let them = try Track("Them", dir.appending(path: "audio/them.caf")) { [weak self] in self?.heard($0, $1, $2) }
             tracks = [me, them]
@@ -78,7 +81,7 @@ final class Meeting: ObservableObject {
     /// A pause ended a phrase on one track: transcribe it and add it to the live transcript.
     private func heard(_ label: String, _ at: Double, _ audio: [Float]) {
         DispatchQueue.main.async { [self] in
-            guard let file = folder?.appending(path: "transcripts/live.md") else { return }
+            guard let file = folder?.appending(path: "transcripts/transcript.md") else { return }
             let previous = live, voice = voice
             live = Task {
                 await previous?.value
@@ -161,17 +164,16 @@ final class Meeting: ObservableObject {
         return dir.appending(path: "notes/summary.md")
     }
 
-    /// LFM3 reads the transcript once and writes the tagged lines Notes.parse reads.
+    /// LFM3 reads the transcript once and answers Notes.questions about it; a short second pass links the names.
     static func extract(_ transcript: String, asker: Asker) async throws -> Notes.Extract {
         if !(await asker.loaded) { try await asker.load() }
-        let reply = try await asker.ask(Notes.prompt(transcript), session: false, maxTokens: 1200)
-        NSLog("VoicePad: meeting notes from LFM3:\n%@", reply)
-        var e = Notes.parse(reply)
+        let answers = try await asker.interview(Notes.context(transcript), Notes.questions.map { ($0.ask, $0.start) }, maxTokens: 400)
+        if CommandLine.arguments.contains("--notes") { for (q, a) in zip(Notes.questions, answers) { print("[\(q.section)]\n\(a)") } }
+        var e = Notes.assemble(answers, transcript: transcript)
         if let p = Notes.linkPrompt(e) {
-            let links = try await asker.ask(p, session: false, maxTokens: 400)
-            NSLog("VoicePad: meeting links from LFM3:\n%@", links)
-            Notes.parseLinks(links, into: &e)
+            Notes.parseLinks(try await asker.interview(p.notes, [(p.ask, "- ")], maxTokens: 300)[0], into: &e)
         }
+        Notes.joinMentions(&e)
         return e
     }
 
@@ -277,24 +279,22 @@ final class SystemAudio {
         desc.uuid = UUID(); desc.isPrivate = true; desc.muteBehavior = .unmuted
         guard AudioHardwareCreateProcessTap(desc, &tap) == noErr else { return false }
         var asbd = AudioStreamBasicDescription()
-        guard get(tap, kAudioTapPropertyFormat, &asbd), let format = AVAudioFormat(streamDescription: &asbd),
-              let output = outputUID() else { stop(); return false }
-        NSLog("VoicePad: meeting: system audio %@ from %@", format, output)
+        guard get(tap, kAudioTapPropertyFormat, &asbd), let format = AVAudioFormat(streamDescription: &asbd) else { stop(); return false }
         buffers = 0
+        // The tap alone, without the output device: with the mic's echo cancellation on (or a headset's own mic) the
+        // device adds its input streams in front of the tap's, and the buffers no longer match the tap's format.
+        // It also keeps recording when the output changes mid-meeting.
         let agg: [String: Any] = [
             kAudioAggregateDeviceNameKey: "VoicePad meeting",
             kAudioAggregateDeviceUIDKey: UUID().uuidString,
-            kAudioAggregateDeviceMainSubDeviceKey: output,
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceIsStackedKey: false,
             kAudioAggregateDeviceTapAutoStartKey: true,
-            kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: output]],
             kAudioAggregateDeviceTapListKey: [[kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: desc.uuid.uuidString]],
         ]
         guard AudioHardwareCreateAggregateDevice(agg as CFDictionary, &device) == noErr,
               AudioDeviceCreateIOProcIDWithBlock(&proc, device, queue, { _, input, _, _, _ in
-                  self.buffers += 1
-                  if let b = AVAudioPCMBuffer(pcmFormat: format, bufferListNoCopy: input, deallocator: nil) { onAudio(b) }
+                  if let b = AVAudioPCMBuffer(pcmFormat: format, bufferListNoCopy: input, deallocator: nil) { self.buffers += 1; onAudio(b) }
               }) == noErr,
               AudioDeviceStart(device, proc) == noErr
         else { stop(); return false }
@@ -309,13 +309,6 @@ final class SystemAudio {
         if tap != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tap); tap = kAudioObjectUnknown }
     }
 
-    private func outputUID() -> String? {
-        var id = AudioObjectID(kAudioObjectUnknown)
-        guard get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultSystemOutputDevice, &id) else { return nil }
-        var uid: Unmanaged<CFString>?
-        guard get(id, kAudioDevicePropertyDeviceUID, &uid), let uid else { return nil }
-        return uid.takeRetainedValue() as String
-    }
     private func get<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ value: inout T) -> Bool {
         var addr = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         var size = UInt32(MemoryLayout<T>.size)

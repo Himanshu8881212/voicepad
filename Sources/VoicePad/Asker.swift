@@ -161,27 +161,53 @@ actor Asker {
     /// streaming it through `onText`, then closes the turn in the cache so the next one continues the
     /// conversation.
     func reply(to prompt: String, maxTokens: Int = 768, onText: @escaping @Sendable (String) -> Void = { _ in }) async throws -> String {
-        guard let model else { throw NSError(domain: "VoicePad", code: 5, userInfo: [NSLocalizedDescriptionKey: "Ask model not loaded"]) }
+        guard let model else { throw Self.unloaded }
         let cache = cache, stops = stops
-        let (text, n) = try await model.perform { (m: any LanguageModel, tok: any MLXLMCommon.Tokenizer) -> (String, Int) in
-            let ids = tok.encode(text: prompt, addSpecialTokens: false)
-            var logits = Self.run(m, ids, cache)
-            var out: [Int] = [], det = NaiveStreamingDetokenizer(tokenizer: tok)
-            while out.count < maxTokens {
-                let t = argMax(logits, axis: -1).item(Int.self)
-                if stops.contains(t) { break }
-                out.append(t); det.append(token: t)
-                if let s = det.next() { onText(s) }
-                logits = Self.run(m, [t], cache)
-            }
-            // The cache holds the prompt and every answer token; close the turn as the template does.
-            let end = tok.encode(text: Chat.end, addSpecialTokens: false)
-            _ = Self.run(m, end, cache)
-            return (tok.decode(tokenIds: out), ids.count + out.count + end.count)
+        let (text, n) = try await model.perform { (m: any LanguageModel, tok: any MLXLMCommon.Tokenizer) in
+            Self.generate(m, tok, prompt, cache, stops, maxTokens, onText)
         }
         used += n
         quantize()
-        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text
+    }
+    private static var unloaded: NSError { NSError(domain: "VoicePad", code: 5, userInfo: [NSLocalizedDescriptionKey: "Ask model not loaded"]) }
+
+    /// Several questions about one text, each a turn of one conversation, so the text is read once (meeting notes).
+    /// The conversation has its own cache: the user can Ask meanwhile without the two mixing. Each answer is
+    /// begun for LFM3 (on a long transcript it otherwise thinks aloud), and a list stops where it ends, before the comments.
+    func interview(_ text: String, _ questions: [(ask: String, start: String)], maxTokens: Int) async throws -> [String] {
+        guard let model else { throw Self.unloaded }
+        let stops = stops
+        var cache = try await model.perform { (m: any LanguageModel, _: any MLXLMCommon.Tokenizer) in try m.newCache(parameters: nil) }
+        var answers: [String] = []
+        for (i, q) in questions.enumerated() {
+            let list = q.start == "- ", c = cache
+            let prompt = (i == 0 ? Chat.bos + Chat.user("\(text)\n\n\(q.ask)") : Chat.user(q.ask)) + Chat.reply + q.start
+            let answer = try await model.perform { (m: any LanguageModel, tok: any MLXLMCommon.Tokenizer) in
+                Self.generate(m, tok, prompt, c, stops, maxTokens, { _ in }, enough: { list && Notes.listEnded($0) }).0
+            }
+            answers.append(list ? Notes.bullets(q.start + answer).map { "- " + $0 }.joined(separator: "\n") : q.start + answer)
+            maybeQuantizeKVCache(cache: &cache, kvBits: 8)
+        }
+        return answers
+    }
+
+    private static func generate(_ m: any LanguageModel, _ tok: any MLXLMCommon.Tokenizer, _ prompt: String, _ cache: [KVCache],
+                                 _ stops: Set<Int>, _ maxTokens: Int, _ onText: (String) -> Void, enough: ((String) -> Bool)? = nil) -> (String, Int) {
+        let ids = tok.encode(text: prompt, addSpecialTokens: false)
+        var logits = run(m, ids, cache)
+        var out: [Int] = [], det = NaiveStreamingDetokenizer(tokenizer: tok), text = ""
+        while out.count < maxTokens {
+            let t = argMax(logits, axis: -1).item(Int.self)
+            if stops.contains(t) { break }
+            out.append(t); det.append(token: t)
+            if let s = det.next() { onText(s); if let enough { text += s; if enough(text) { break } } }
+            logits = run(m, [t], cache)
+        }
+        // The cache holds the prompt and every answer token; close the turn as the template does.
+        let end = tok.encode(text: Chat.end, addSpecialTokens: false)
+        _ = run(m, end, cache)
+        return (tok.decode(tokenIds: out).trimmingCharacters(in: .whitespacesAndNewlines), ids.count + out.count + end.count)
     }
 
     /// Feeds `ids` in pieces (a long selection at once would make huge logits and attention arrays) and returns the
