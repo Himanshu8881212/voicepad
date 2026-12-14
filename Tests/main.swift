@@ -274,6 +274,18 @@ do {
     check(l.links.suffix(2) == [Notes.Link(from: "Priya", relation: "decided", to: "Pro plan"), Notes.Link(from: "Rahul", relation: "mentions", to: "Priya")],
           "graph links between known names only: \(l.links)")
     check(Notes.linkPrompt(Notes.Extract()) == nil, "no graph pass without two names")
+    // Answers are cut where the list ends, and checked against what was said.
+    check(Notes.bullets("- Rahul\n- Priya  \n\nActually, only names:\n- Me") == ["Rahul", "Priya"], "a list stops at the first comment")
+    check(Notes.bullets("- No explicit decisions were made.\n- The talk was about cars.").isEmpty && Notes.bullets("- None").isEmpty, "none is an empty list")
+    check(Notes.bullets("- 4 of 20 are bad\n- No price change\n- [Name]: do it\n- No other decisions were made.") == ["4 of 20 are bad", "No price change"], "placeholders and closing remarks go")
+    check(Notes.parse("# Key points\n- 4 of 20 are bad\n2. Two").points == ["4 of 20 are bad", "Two"], "numbering goes, counts stay")
+    check(!Notes.listEnded("Rahul\n- Pri") && !Notes.listEnded("Rahul\n") && Notes.listEnded("Rahul\nActually"), "streaming stops past the list")
+    var m = Notes.assemble(["They met.", "\"Gearbox plan\"", "- The gearbox waits for Meera", "- Meera will inspect the gearbox\n- Me: write to the customer\n- Me: write to the customer\n- The van is blocked",
+                            "- Meera will inspect it\n- Keep the date", "- Meera\n- Me\n- The customer\n- Anna", "- Gearbox"], transcript: "Me: Meera checks the gearbox for the customer.")
+    check(m.title == "Gearbox plan" && m.people == ["Meera"] && m.decisions == ["Keep the date"], "people were named, tasks aren't decisions: \(m)")
+    check(m.actions.map(\.who) == ["Meera", "Me"] && m.actions[0].what == "inspect the gearbox", "owners: \(m.actions)")
+    Notes.joinMentions(&m)
+    check(m.links.contains(.init(from: "Meera", relation: "mentions", to: "Gearbox")), "names in one fact are joined: \(m.links)")
     check(Notes.name("Q3/Q4: plan?") == "Q3Q4 plan", "file-safe names")
 }
 
