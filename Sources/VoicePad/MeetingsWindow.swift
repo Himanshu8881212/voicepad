@@ -4,7 +4,7 @@ import SwiftUI
 /// What the Meetings window shows. The files are read again every 2 s while it is open, so a meeting in
 /// progress grows on screen and its notes appear when they are written.
 final class MeetingsModel: ObservableObject {
-    enum Page: Hashable { case notes, transcript, raw, file(String) }
+    enum Page: Hashable { case notes, transcript, file(String) }
 
     let vault: Vault
     @Published private(set) var meetings: [Vault.Item] = []
@@ -27,14 +27,15 @@ final class MeetingsModel: ObservableObject {
     func refresh() {
         let now = vault.meetings()
         if now != meetings {
+            let writing = current?.hasNotes == false
             // Finishing a meeting adds its title to the folder's name: follow it.
             if let s = selected, !now.contains(where: { $0.folder == s }) {
                 let stamp = (s.split(separator: "/").last ?? "").prefix(15)
                 selected = now.first { $0.name.hasPrefix(stamp) }?.folder
-                if page == .raw, now.first(where: { $0.folder == selected })?.hasNotes == true { page = .notes }
             }
             meetings = now
-            if selected == nil, let first = now.first { selected = first.folder; page = first.hasNotes ? .notes : .raw }
+            if writing, page == .transcript, current?.hasNotes == true { page = .notes }
+            if selected == nil, let first = now.first { selected = first.folder; page = first.hasNotes ? .notes : .transcript }
             drawGraph()
         }
         load()
@@ -42,7 +43,7 @@ final class MeetingsModel: ObservableObject {
 
     func select(_ folder: String) {
         guard let m = meetings.first(where: { $0.folder == folder || $0.name == folder }) else { return }
-        go(m.folder, m.hasNotes ? .notes : .raw)
+        go(m.folder, m.hasNotes ? .notes : .transcript)
     }
 
     // MARK: Folders
@@ -79,7 +80,7 @@ final class MeetingsModel: ObservableObject {
     func open(_ link: String) {
         guard let id = vault.resolve(link) else { return }
         if let m = meetings.first(where: { id.hasPrefix($0.folder + "/") }) {
-            go(m.folder, id.hasSuffix("/transcripts/transcript") ? .transcript : id.hasSuffix("/transcripts/live") ? .raw : .notes)
+            go(m.folder, id.contains("/transcripts/") ? .transcript : .notes)
         } else { go(selected, .file(id)) }
     }
 
@@ -95,8 +96,10 @@ final class MeetingsModel: ObservableObject {
     private func load() {
         let t: String? = switch page {
         case .notes: selected.flatMap(vault.notes)
-        case .transcript: selected.flatMap { vault.read("\($0)/transcripts/transcript.md")?.replacingOccurrences(of: "[[\($0)/notes/summary|Notes]]", with: "") }
-        case .raw: selected.flatMap { vault.read("\($0)/transcripts/live.md") }
+        case .transcript: selected.flatMap {
+            // Up to 0.3.0 the live text had a file of its own.
+            (vault.read("\($0)/transcripts/transcript.md") ?? vault.read("\($0)/transcripts/live.md"))?.replacingOccurrences(of: "[[\($0)/notes/summary|Notes]]", with: "")
+        }
         case .file(let f): vault.read("\(f).md")
         }
         if t != text { text = t }
@@ -243,7 +246,7 @@ struct MeetingsView: View {
                 }
             }
             if !isFile {
-                GlassTabs(items: [(.notes, "Notes"), (.transcript, "Transcript"), (.raw, "Raw")], on: model.page) { model.show($0) }
+                GlassTabs(items: [(.notes, "Notes"), (.transcript, "Transcript")], on: model.page) { model.show($0) }
             }
         }
     }
@@ -257,8 +260,7 @@ struct MeetingsView: View {
     private var missing: String {
         switch model.page {
         case .notes: "The notes are written when the meeting ends."
-        case .transcript: "The transcript with speakers is written when the meeting ends. Raw shows it as it was heard live."
-        case .raw: "Nothing was heard live in this meeting."
+        case .transcript: "Nothing has been heard yet."
         case .file: "This note is no longer in the folder."
         }
     }

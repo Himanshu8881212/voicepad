@@ -61,7 +61,7 @@ struct MeetingCard: View {
                 Text(title).font(.system(size: 13, weight: .medium))
                 if meeting.recording, case .recording(let since) = meeting.state {
                     TimelineView(.periodic(from: .now, by: 1)) { t in
-                        Text("\(Meeting.clock(t.date.timeIntervalSince(since))) · live in All meetings")
+                        Text("\(Meeting.clock(t.date.timeIntervalSince(since))) · open to read along")
                             .font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                 } else {
@@ -81,7 +81,7 @@ struct MeetingCard: View {
         Rectangle().fill(.primary.opacity(0.07)).frame(height: 1).padding(.leading, 12)
         Button { meeting.onOpen?(nil) } label: {
             HStack {
-                Text("All meetings").font(.system(size: 12.5))
+                Text("Open notes and transcripts").font(.system(size: 12.5))
                 Spacer()
                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary)
             }.padding(.horizontal, 12).padding(.vertical, 9).contentShape(Rectangle())

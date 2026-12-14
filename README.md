@@ -101,11 +101,11 @@ used, and say so when those pages don't contain the answer.
 Press **Start** on the Meeting card in the menu, and **Stop** when the meeting ends. VoicePad records two
 sides: your microphone (**Me**) and everything the Mac plays, which on a call is everyone else (**Them**).
 On speakers, echo cancellation keeps the call from being heard twice. While you talk, a live transcript
-grows in `transcripts/live.md`.
+grows in `transcripts/transcript.md`.
 
-**All meetings**, on the same card, opens the Meetings window: the list on the left, the meeting's notes,
-transcript (with speakers) or raw live text in the middle, and the knowledge graph on the right, for this
-meeting or all of them. Click a name in the notes or a node in the graph to open its page; point at a node
+**Open notes and transcripts**, on the same card, opens the Meetings window: the list on the left, the
+meeting's notes or transcript in the middle (live while the meeting runs, with speakers after), and the
+knowledge graph on the right, for this meeting or all of them. Click a name in the notes or a node in the graph to open its page; point at a node
 to see what it is joined to, and how.
 
 When you stop, VoicePad finds who spoke on each side (pyannote speaker diarization, on the Neural Engine
@@ -125,7 +125,7 @@ Meetings/
   People/Rahul.md                   a section for each meeting Rahul came up in
   Topics/Pro plan.md
   2026-12-13 1530 Pricing review/
-    transcripts/live.md, transcript.md
+    transcripts/transcript.md
     notes/summary.md, decisions.md, actions.md, graph.md
 ```
 
@@ -281,7 +281,6 @@ Command-line modes of the built app (`build/VoicePad.app/Contents/MacOS/VoicePad
 | `--ask raw < lines` | Bare one-turn chats with LFM3 (Tests/lfm3-parity.txt compares them with Python mlx-vlm) |
 | `--ask --eval Tests/ask-cases.txt` | The Ask eval: pass/fail and latency per case |
 | `--render-menu out.png [dark]` | Draws the menu panel |
-| `--render-menu out.png meetings <folder> [link] [all] [dark]` | Draws the Meetings window for a meetings folder |
 | `--meeting me.wav [them.wav]` | A recorded meeting through speakers, transcript and notes, into a scratch vault |
 | `--notes transcript.txt` | LFM3's notes for a transcript (`Speaker: text` lines), raw and parsed |
 | `--record-meeting 20` | Records a real meeting (mic and system audio) for 20 s, then writes its notes |

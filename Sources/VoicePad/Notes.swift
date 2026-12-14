@@ -7,7 +7,7 @@ import Foundation
 ///   Ontology.md                          the fixed relation types
 ///   People/Rahul.md, Topics/Pricing.md   one page per entity, a section per meeting it came up in
 ///   2026-12-13 1530 Pricing review/
-///     transcripts/live.md, transcript.md
+///     transcripts/transcript.md
 ///     notes/summary.md, decisions.md, actions.md, graph.md
 enum Notes {
     /// The ontology: every link is one of these, so the graph stays readable after a hundred meetings.

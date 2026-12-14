@@ -305,7 +305,7 @@ do {
     let a = "2026-12-13 1530 Pricing review"
     for (f, t) in Notes.meetingFiles(e, folder: a, when: "Dec 13", speakers: ["Me"]) { put("\(a)/notes/\(f)", t) }
     for n in e.people { put("People/\(n).md", "# \(n)") }
-    put("Topics/Pro plan.md", "# Pro plan"); put("2026-12-14 0900/transcripts/live.md", "# Live"); put("Ontology.md", "x")
+    put("Topics/Pro plan.md", "# Pro plan"); put("2026-12-14 0900/transcripts/transcript.md", "# Live"); put("Ontology.md", "x")
     check(v.meetings().map(\.title) == ["Meeting", "Pricing review"] && v.meetings().map(\.hasNotes) == [false, true], "newest first: \(v.meetings())")
     check(v.resolve("Rahul") == "People/Rahul" && v.resolve("Pro plan") == "Topics/Pro plan" && v.resolve("\(a)/notes/summary") != nil, "links resolve")
     check(v.resolve("../x") == nil && v.resolve("/etc/hosts") == nil && v.resolve("Nobody") == nil, "links stay in the vault")

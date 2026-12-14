@@ -32,7 +32,8 @@ final class Meeting: ObservableObject {
         do {
             try FileManager.default.createDirectory(at: dir.appending(path: "transcripts"), withIntermediateDirectories: true)
             try FileManager.default.createDirectory(at: dir.appending(path: "audio"), withIntermediateDirectories: true)
-            try "# Live transcript\n\n".write(to: dir.appending(path: "transcripts/live.md"), atomically: true, encoding: .utf8)
+            // Written live, then replaced by the one with speakers.
+            try "# Transcript\n\n".write(to: dir.appending(path: "transcripts/transcript.md"), atomically: true, encoding: .utf8)
             let me = try Track("Me", dir.appending(path: "audio/me.caf")) { [weak self] in self?.heard($0, $1, $2) }
             let them = try Track("Them", dir.appending(path: "audio/them.caf")) { [weak self] in self?.heard($0, $1, $2) }
             tracks = [me, them]
@@ -80,7 +81,7 @@ final class Meeting: ObservableObject {
     /// A pause ended a phrase on one track: transcribe it and add it to the live transcript.
     private func heard(_ label: String, _ at: Double, _ audio: [Float]) {
         DispatchQueue.main.async { [self] in
-            guard let file = folder?.appending(path: "transcripts/live.md") else { return }
+            guard let file = folder?.appending(path: "transcripts/transcript.md") else { return }
             let previous = live, voice = voice
             live = Task {
                 await previous?.value

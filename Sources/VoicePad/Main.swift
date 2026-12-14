@@ -384,16 +384,6 @@ final class FloatingPanel: NSPanel {
         let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds)!; host.cacheDisplay(in: host.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path)); exit(0)
     }
-    if let i = CommandLine.arguments.firstIndex(of: "meetings"), i + 1 < CommandLine.arguments.count {   // a vault; then a link to open, "all"
-        let m = MeetingsModel(vault: Vault(root: URL(fileURLWithPath: CommandLine.arguments[i + 1])))
-        for a in CommandLine.arguments.dropFirst(i + 2) where a != "dark" { if a == "all" { m.everything = true } else { m.open(a) } }
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
-        w.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        let host = NSHostingView(rootView: MeetingsView(model: m, meeting: model.meeting)); w.contentView = host
-        host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date() + 0.5)
-        let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds)!; host.cacheDisplay(in: host.bounds, to: rep)
-        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path)); exit(0)
-    }
     let view = MenuBarView(model: model).background(dark ? Color(white: 0.16) : Color(white: 0.96))
         .environment(\.colorScheme, dark ? .dark : .light)
     let r = ImageRenderer(content: view); r.scale = 2
