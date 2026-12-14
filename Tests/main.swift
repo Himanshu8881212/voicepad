@@ -339,6 +339,7 @@ do {
     check(v.meetings().map(\.folder) == [b, "2026-12-14 0900"] && !FileManager.default.fileExists(atPath: root.appending(path: "X").path), "deleted, with its empty folder: \(v.meetings())")
     check(v.read("People/Priya.md") == nil && Vault.links(v.read("People/Rahul.md")!).first == "\(b)/notes/summary" && !v.read("People/Rahul.md")!.contains(a), "pages forget it: \(v.read("People/Rahul.md") ?? "")")
     check(v.read("Topics/Pro plan.md")?.contains("My own line.") == true && !v.read("Topics/Pro plan.md")!.contains(a), "the user's words stay")
+    check(Notes.bare("# Priya\n\nPerson. Every meeting it came up in, newest last.\n") && !Notes.bare("# Priya\n\nMet her in Pune.\n"), "a page from 0.3.0 is empty too")
     check(Vault.markdown("see [[A/b c|B]] and [[Rahul]].") == "see [B](voicepad-note:A%2Fb%20c) and [Rahul](voicepad-note:Rahul).", "wikilinks: \(Vault.markdown("see [[A/b c|B]] and [[Rahul]]."))")
 }
 

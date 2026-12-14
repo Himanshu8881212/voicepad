@@ -261,7 +261,7 @@ enum Notes {
     /// True when nothing is left on an entity's page but what VoicePad starts it with.
     static func bare(_ page: String) -> Bool {
         let lines = page.split(separator: "\n").filter { !$0.allSatisfy(\.isWhitespace) }
-        return lines.count <= 2 && lines.first?.hasPrefix("# ") != false && lines.dropFirst().allSatisfy { $0.hasSuffix(intro) }
+        return lines.count <= 2 && lines.first?.hasPrefix("# ") != false && lines.dropFirst().allSatisfy { $0.hasSuffix(", newest last.") }      // 0.3.0 worded it differently
     }
 
     static let ontology = """
