@@ -317,6 +317,15 @@ do {
     check(at.count == 4 && at.values.allSatisfy { (0...1).contains($0.x) && (0...1).contains($0.y) } && Set(at.values.map { "\($0)" }).count == 4, "layout in view: \(at)")
     let page = v.notes(a) ?? ""
     check(page.contains("## Decisions") && page.contains("- [ ] **[[Rahul]]**") && !page.contains("|Transcript]]"), "notes as one page: \(page)")
+    // Folders: a meeting moves with its links, and an empty folder goes.
+    put("People/Rahul.md", "# Rahul\n\n## [[\(a)/notes/summary|Pricing review]]\n")
+    let moved = try! v.move(v.meetings()[1], to: "Client X")
+    check(moved == "Client X/\(a)" && v.meetings().map(\.group) == [nil, "Client X"] && v.meetings()[1].title == "Pricing review", "in a folder: \(v.meetings())")
+    check(Vault.links(v.read("People/Rahul.md")!).allSatisfy { v.resolve($0) != nil } && Vault.links(v.read("\(moved)/notes/summary.md")!).contains("\(moved)/notes/decisions"), "links follow")
+    check(v.graph().nodes.count == 4 && v.notes(moved) == page, "same graph and notes from a folder")
+    check((try? v.move(v.meetings()[1], to: "../out")) == nil && Vault.group("People") == nil && Vault.group("2026-12-13 1530") == nil && Vault.group(" A/B ") == "AB", "safe folder names")
+    check(try! v.move(v.meetings()[1], to: nil) == a && !FileManager.default.fileExists(atPath: root.appending(path: "Client X").path), "out again, the empty folder is gone")
+    check(Vault.links(v.read("People/Rahul.md")!) == ["\(a)/notes/summary"], "links back")
     check(Vault.markdown("see [[A/b c|B]] and [[Rahul]].") == "see [B](voicepad-note:A%2Fb%20c) and [Rahul](voicepad-note:Rahul).", "wikilinks: \(Vault.markdown("see [[A/b c|B]] and [[Rahul]]."))")
 }
 

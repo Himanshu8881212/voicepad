@@ -29,7 +29,8 @@ final class MeetingsModel: ObservableObject {
         if now != meetings {
             // Finishing a meeting adds its title to the folder's name: follow it.
             if let s = selected, !now.contains(where: { $0.folder == s }) {
-                selected = now.first { $0.folder.hasPrefix(s.prefix(15)) }?.folder
+                let stamp = (s.split(separator: "/").last ?? "").prefix(15)
+                selected = now.first { $0.name.hasPrefix(stamp) }?.folder
                 if page == .raw, now.first(where: { $0.folder == selected })?.hasNotes == true { page = .notes }
             }
             meetings = now
@@ -40,8 +41,36 @@ final class MeetingsModel: ObservableObject {
     }
 
     func select(_ folder: String) {
-        let has = meetings.first { $0.folder == folder }?.hasNotes ?? false
-        go(folder, has ? .notes : .raw)
+        guard let m = meetings.first(where: { $0.folder == folder || $0.name == folder }) else { return }
+        go(m.folder, m.hasNotes ? .notes : .raw)
+    }
+
+    // MARK: Folders
+
+    @Published var closed: Set<String> = []
+    var groups: [String] { Set(meetings.compactMap(\.group)).sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
+
+    func move(_ ms: [Vault.Item], to group: String?) {
+        // "client x" is the "Client X" that is there already.
+        let group = group.map { g in groups.first { $0.caseInsensitiveCompare(g) == .orderedSame } ?? g }
+        for m in ms {
+            do {
+                let new = try vault.move(m, to: group)
+                history = history.map { ($0.0 == m.folder ? new : $0.0, $0.1) }
+                if selected == m.folder { selected = new }
+            } catch { NSLog("VoicePad: meetings: \(error)"); NSAlert(error: error).runModal(); break }
+        }
+        if let group { closed.remove(group) }
+        refresh()
+    }
+    func newFolder(for ms: [Vault.Item], rename old: String? = nil) {
+        let a = NSAlert(), field = NSTextField(frame: NSRect(x: 0, y: 0, width: 230, height: 24))
+        a.messageText = old == nil ? "New folder" : "Rename folder"
+        a.informativeText = "For example a client or a project."
+        field.stringValue = old ?? ""; a.accessoryView = field; a.window.initialFirstResponder = field
+        a.addButton(withTitle: old == nil ? "Create" : "Rename"); a.addButton(withTitle: "Cancel")
+        guard a.runModal() == .alertFirstButtonReturn, let g = Vault.group(field.stringValue), g != old else { return }
+        move(ms, to: g)
     }
     func show(_ p: Page) { go(selected, p) }
     func back() { guard let (s, p) = history.popLast() else { return }; set(s, p) }
@@ -87,14 +116,14 @@ struct MeetingsView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            sidebar.frame(width: 220)
-            Divider()
+            sidebar.frame(width: 220).pane()
             document.frame(minWidth: 340, maxWidth: .infinity)
-            Divider()
-            GraphPane(model: model).frame(minWidth: 320, maxWidth: .infinity)
+            GraphPane(model: model).frame(minWidth: 320, maxWidth: .infinity).pane()
         }
-        .frame(minWidth: 940, minHeight: 520)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .padding(8)
+        .frame(minWidth: 940, maxWidth: .infinity, minHeight: 520, maxHeight: .infinity)
+        .glass(Self.corner, tint: Color(nsColor: .windowBackgroundColor).opacity(0.55))        // enough to read by, over anything
+        .ignoresSafeArea()
         .onReceive(tick) { _ in model.refresh() }
         .onChange(of: meeting.state) { _, _ in model.refresh() }
         .environment(\.openURL, OpenURLAction { url in
@@ -105,19 +134,65 @@ struct MeetingsView: View {
         })
     }
 
+    /// The whole window is one sheet of glass, like the menu: no title bar and nothing opaque behind it.
+    static func window() -> NSWindow {
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 700),
+                         styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        w.toolbar = NSToolbar(); w.toolbarStyle = .unified             // empty: it seats the window buttons inside the sidebar
+        w.title = "Meetings"; w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true
+        w.isOpaque = false; w.backgroundColor = .clear; w.isReleasedWhenClosed = false
+        return w
+    }
+    private static let corner: CGFloat = 16
+
     // MARK: Meetings
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("MEETINGS").font(.system(size: 10, weight: .semibold)).tracking(0.6).foregroundStyle(.tertiary)
-                .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 8)
+                .padding(.horizontal, 18).padding(.top, 42).padding(.bottom, 8)     // below the window buttons
             ScrollView {
-                VStack(spacing: 2) { ForEach(model.meetings) { row($0) } }.padding(.horizontal, 8)
+                VStack(spacing: 2) {
+                    ForEach(model.groups, id: \.self) { group($0) }
+                    ForEach(model.meetings.filter { $0.group == nil }) { row($0) }
+                }.padding(.horizontal, 8)
             }
-            Divider()
             MeetingControl(meeting: meeting).padding(12)
         }
-        .background(.primary.opacity(0.025))
+    }
+
+    @ViewBuilder private func group(_ g: String) -> some View {
+        let inside = model.meetings.filter { $0.group == g }, open = !model.closed.contains(g)
+        Button { if open { model.closed.insert(g) } else { model.closed.remove(g) } } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "folder").font(.system(size: 12)).foregroundStyle(.secondary)
+                Text(g).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                Text("\(inside.count)").font(.system(size: 11)).foregroundStyle(.tertiary)
+                Spacer(minLength: 2)
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(.tertiary).rotationEffect(.degrees(open ? 90 : 0))
+            }.padding(.horizontal, 10).padding(.vertical, 8).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityLabel("\(g), \(inside.count) meetings").accessibilityValue(open ? "open" : "closed")
+        .contextMenu {
+            Button("Rename folder…") { model.newFolder(for: inside, rename: g) }
+            Button("Take meetings out of folder") { model.move(inside, to: nil) }
+        }
+        .dropDestination(for: String.self) { ids, _ in
+            let ms = model.meetings.filter { $0.hasNotes && ids.contains($0.folder) }
+            model.move(ms, to: g); return !ms.isEmpty
+        }
+        if open { ForEach(inside) { row($0).padding(.leading, 14) } }
+    }
+
+    /// Where a meeting can go. One still being written stays where it is.
+    @ViewBuilder private func folders(_ m: Vault.Item) -> some View {
+        if m.hasNotes {
+            ForEach(model.groups.filter { $0 != m.group }, id: \.self) { g in Button("Move to \(g)") { model.move([m], to: g) } }
+            Button("Move to new folder…") { model.newFolder(for: [m]) }
+            if let g = m.group { Button("Take out of \(g)") { model.move([m], to: nil) } }
+            Divider()
+        }
+        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([model.vault.root.appending(path: m.folder)]) }
     }
 
     private func row(_ m: Vault.Item) -> some View {
@@ -128,9 +203,9 @@ struct MeetingsView: View {
                 Text(Self.when(m.date)).font(.system(size: 11)).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.vertical, 7)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(on ? Color.accentColor.opacity(0.16) : .clear))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.primary.opacity(on ? 0.1 : 0)))
             .contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+        }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : []).contextMenu { folders(m) }.draggable(m.folder)
     }
     static func when(_ d: Date?) -> String { d?.formatted(date: .abbreviated, time: .shortened) ?? "" }
 
@@ -139,8 +214,7 @@ struct MeetingsView: View {
     private var document: some View {
         VStack(alignment: .leading, spacing: 0) {
             if model.meetings.isEmpty { empty } else {
-                header.padding(.horizontal, 22).padding(.top, 14).padding(.bottom, 12)
-                Divider()
+                header.padding(.horizontal, 22).padding(.top, 14).padding(.bottom, 4)
                 ScrollView {
                     Group {
                         if let t = model.text { Markdown(text: t) } else {
@@ -156,22 +230,20 @@ struct MeetingsView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 if !model.history.isEmpty {
-                    Button { model.back() } label: { Image(systemName: "chevron.left") }.buttonStyle(.borderless).help("Back").accessibilityLabel("Back")
+                    Button { model.back() } label: { Image(systemName: "chevron.left").frame(width: 14, height: 16) }.glassButton(shape: .circle).help("Back").accessibilityLabel("Back")
                 }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.system(size: 17, weight: .semibold)).lineLimit(2)
                     Text(subtitle).font(.system(size: 11.5)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
-                Button { NSWorkspace.shared.activateFileViewerSelecting([file]) } label: { Image(systemName: "folder") }
-                    .buttonStyle(.borderless).help("Show in Finder").accessibilityLabel("Show in Finder")
+                if !isFile, let m = model.current {
+                    Menu { folders(m) } label: { Image(systemName: "folder").frame(width: 14, height: 16) }
+                        .menuIndicator(.hidden).glassButton(shape: .circle).fixedSize().help("Move to a folder").accessibilityLabel("Folder")
+                }
             }
             if !isFile {
-                Picker("Document", selection: Binding(get: { model.page }, set: { model.show($0) })) {
-                    Text("Notes").tag(MeetingsModel.Page.notes)
-                    Text("Transcript").tag(MeetingsModel.Page.transcript)
-                    Text("Raw").tag(MeetingsModel.Page.raw)
-                }.pickerStyle(.segmented).labelsHidden()
+                GlassTabs(items: [(.notes, "Notes"), (.transcript, "Transcript"), (.raw, "Raw")], on: model.page) { model.show($0) }
             }
         }
     }
@@ -181,9 +253,6 @@ struct MeetingsView: View {
     }
     private var subtitle: String {
         if case .file(let f) = model.page { f.hasPrefix("People/") ? "Person" : f.hasPrefix("Topics/") ? "Topic" : "Note" } else { Self.when(model.current?.date) }
-    }
-    private var file: URL {
-        if case .file(let f) = model.page { model.vault.root.appending(path: "\(f).md") } else { model.vault.root.appending(path: model.selected ?? "") }
     }
     private var missing: String {
         switch model.page {
@@ -268,9 +337,8 @@ struct GraphPane: View {
             HStack {
                 Text("Knowledge graph").font(.system(size: 13, weight: .semibold))
                 Spacer()
-                Picker("Graph of", selection: $model.everything) { Text("This meeting").tag(false); Text("All meetings").tag(true) }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize().controlSize(.small)
-            }.padding(.horizontal, 16).padding(.vertical, 14)
+                GlassTabs(items: [(false, "This meeting"), (true, "All meetings")], on: model.everything) { model.everything = $0 }
+            }.padding(.leading, 16).padding(.trailing, 10).padding(.vertical, 10)
             if model.graph.nodes.isEmpty {
                 Text("The graph appears with the notes.").font(.system(size: 12.5)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -297,14 +365,22 @@ struct GraphPane: View {
                 for e in model.graph.edges {
                     let a = at(e.from), b = at(e.to), on = focus != nil && (e.from == focus || e.to == focus)
                     c.stroke(Path { $0.move(to: a); $0.addLine(to: b) },
-                             with: .color(.primary.opacity(on ? 0.55 : focus != nil ? 0.06 : e.relation.isEmpty ? 0.13 : 0.3)), lineWidth: on ? 1.5 : 1)
+                             with: .color(.primary.opacity(on ? 0.6 : focus != nil ? 0.08 : e.relation.isEmpty ? 0.18 : 0.35)), lineWidth: on ? 1.5 : 1)
+                }
+                // Lines stop at words: there is no opaque background to hide them behind.
+                var gap = c, names: [CGRect] = []; gap.blendMode = .destinationOut
+                for n in model.graph.nodes {
+                    let s = c.resolve(Text(n.label).font(.system(size: 11))).measure(in: CGSize(width: 106, height: 30)), p = at(n.id)
+                    names.append(CGRect(x: p.x - s.width / 2 - 3, y: p.y + 12, width: s.width + 6, height: s.height))
+                    gap.fill(Path(roundedRect: names.last!, cornerRadius: 4), with: .color(.black))
                 }
                 for e in model.graph.edges where !e.relation.isEmpty && (e.from == focus || e.to == focus || (focus == nil && model.graph.edges.count <= 24)) {
                     let a = at(e.from), b = at(e.to)
                     let t = c.resolve(Text(e.relation).font(.system(size: 10)).foregroundStyle(.secondary)), s = t.measure(in: size)
                     let m = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
-                    c.fill(Path(roundedRect: CGRect(x: m.x - s.width / 2 - 3, y: m.y - s.height / 2, width: s.width + 6, height: s.height), cornerRadius: 4),
-                           with: .color(Color(nsColor: .windowBackgroundColor)))
+                    let box = CGRect(x: m.x - s.width / 2 - 3, y: m.y - s.height / 2, width: s.width + 6, height: s.height)
+                    if names.contains(where: box.intersects) { continue }                    // no room: the name wins
+                    gap.fill(Path(roundedRect: box, cornerRadius: 4), with: .color(.black))
                     c.draw(t, at: m)
                 }
             }.accessibilityHidden(true)
@@ -316,8 +392,7 @@ struct GraphPane: View {
                             .overlay(Circle().strokeBorder(.primary, lineWidth: here ? 2 : 0).padding(-4))
                             .frame(height: 18)
                         Text(n.label).font(.system(size: 11, weight: here ? .semibold : .regular)).lineLimit(2).multilineTextAlignment(.center)
-                            .padding(.horizontal, 3).background(RoundedRectangle(cornerRadius: 4).fill(Color(nsColor: .windowBackgroundColor)))
-                            .frame(maxWidth: 112)
+                            .padding(.horizontal, 3).frame(maxWidth: 112)
                     }.frame(height: 54, alignment: .top).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

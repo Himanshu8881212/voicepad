@@ -307,9 +307,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         closePanel()
         let m = meetings ?? {
             let model = MeetingsModel(vault: Vault(root: Meeting.vault))
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 700),
-                             styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-            w.title = "Meetings"; w.isReleasedWhenClosed = false; w.center(); w.setFrameAutosaveName("Meetings")
+            let w = MeetingsView.window(); w.center(); w.setFrameAutosaveName("Meetings")
             return (w, model)
         }()
         // The view is dropped on close (windowWillClose), so nothing reads the folder while the window is shut.

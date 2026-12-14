@@ -114,6 +114,9 @@ Me or Them; in a room with several people on one mic, it numbers them (Speaker 1
 people on the call become Remote 1, Remote 2. Each turn is transcribed again in one piece, and LFM3 writes
 the notes. A 30-minute meeting takes about a minute. The recording is deleted once the notes are written.
 
+To keep related meetings together, put them in a folder (a client, a project): right-click a meeting, use the
+folder button beside its title, or drag it onto a folder. It is a real folder on disk, and links follow the meeting.
+
 Everything goes into `~/Documents/Meetings`, plain markdown that links together:
 
 ```

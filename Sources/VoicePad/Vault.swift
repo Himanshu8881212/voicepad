@@ -6,8 +6,11 @@ struct Vault {
     let root: URL
 
     struct Item: Identifiable, Equatable {
+        /// Its path in the vault: "2026-12-13 1530 Title", or "Client X/2026-12-13 1530 Title" inside a folder of the user's.
         let folder: String, title: String, date: Date?, hasNotes: Bool
         var id: String { folder }
+        var name: String { String(folder.split(separator: "/").last ?? "") }
+        var group: String? { folder.contains("/") ? String(folder.split(separator: "/")[0]) : nil }
     }
     enum Kind: String { case meeting, person, topic }
     /// `id` is what a [[link]] to the node says: a path in the vault, without `.md`.
@@ -21,13 +24,44 @@ struct Vault {
 
     /// Newest first. A meeting's folder is "2026-12-13 1530 Title"; the title comes with the notes.
     func meetings() -> [Item] {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
-        return names.compactMap { n in
-            guard n.count >= 15, let date = Self.stamp.date(from: String(n.prefix(15))) else { return nil }
+        func list(_ dir: String) -> [String] { (try? FileManager.default.contentsOfDirectory(atPath: root.appending(path: dir).path)) ?? [] }
+        func item(_ path: String, _ n: String) -> Item? {
+            guard let date = Self.date(n) else { return nil }
             let title = n.dropFirst(15).trimmingCharacters(in: .whitespaces)
-            let notes = FileManager.default.fileExists(atPath: root.appending(path: "\(n)/notes/summary.md").path)
-            return Item(folder: n, title: title.isEmpty ? "Meeting" : title, date: date, hasNotes: notes)
-        }.sorted { $0.folder > $1.folder }
+            let notes = FileManager.default.fileExists(atPath: root.appending(path: "\(path)/notes/summary.md").path)
+            return Item(folder: path, title: title.isEmpty ? "Meeting" : title, date: date, hasNotes: notes)
+        }
+        return list("").flatMap { n -> [Item] in
+            if let m = item(n, n) { return [m] }
+            return Self.group(n) == n ? list(n).compactMap { item("\(n)/\($0)", $0) } : []
+        }.sorted { $0.name > $1.name }
+    }
+    private static func date(_ name: String) -> Date? { name.count >= 15 ? stamp.date(from: String(name.prefix(15))) : nil }
+
+    /// A folder name the vault can hold: not its own folders, and not something that reads as a meeting.
+    static func group(_ s: String) -> String? {
+        let n = Notes.name(s)
+        return n.isEmpty || n.hasPrefix(".") || ["people", "topics"].contains(n.lowercased()) || date(n) != nil ? nil : n
+    }
+
+    /// Puts a meeting in one of the user's folders (nil: in none), and points every link at its new place.
+    @discardableResult func move(_ m: Item, to group: String?) throws -> String {
+        let fm = FileManager.default, new = (group.map { "\($0)/" } ?? "") + m.name
+        guard new != m.folder else { return new }
+        if let group {
+            guard Self.group(group) == group else { throw CocoaError(.fileWriteInvalidFileName) }
+            try fm.createDirectory(at: root.appending(path: group), withIntermediateDirectories: true)
+        }
+        try fm.moveItem(at: root.appending(path: m.folder), to: root.appending(path: new))
+        for case let f as URL in fm.enumerator(at: root, includingPropertiesForKeys: nil) ?? .init() where f.pathExtension == "md" {
+            guard let s = try? String(contentsOf: f, encoding: .utf8), s.contains("[[\(m.folder)/") else { continue }
+            try s.replacingOccurrences(of: "[[\(m.folder)/", with: "[[\(new)/").write(to: f, atomically: true, encoding: .utf8)
+        }
+        // The last one out takes the empty folder with it.
+        if let old = m.group, let left = try? fm.contentsOfDirectory(atPath: root.appending(path: old).path), left.allSatisfy({ $0 == ".DS_Store" }) {
+            try? fm.removeItem(at: root.appending(path: old))
+        }
+        return new
     }
 
     func read(_ path: String) -> String? { try? String(contentsOf: root.appending(path: path), encoding: .utf8) }

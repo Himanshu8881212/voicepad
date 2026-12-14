@@ -12,12 +12,38 @@ extension View {
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
         }
     }
-    @ViewBuilder func glassButton(prominent: Bool = false) -> some View {
+    @ViewBuilder func glassButton(prominent: Bool = false, shape: ButtonBorderShape = .capsule) -> some View {
         if #available(macOS 26, *) {
-            if prominent { buttonStyle(.glassProminent) } else { buttonStyle(.glass) }
+            if prominent { buttonStyle(.glassProminent).buttonBorderShape(shape) } else { buttonStyle(.glass).buttonBorderShape(shape) }
         } else {
-            if prominent { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) }
+            if prominent { buttonStyle(.borderedProminent).buttonBorderShape(shape) } else { buttonStyle(.bordered).buttonBorderShape(shape) }
         }
+    }
+}
+
+extension View {
+    /// A panel set into a sheet of glass.
+    func pane() -> some View {
+        background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.primary.opacity(0.045)))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.06)))
+    }
+}
+
+/// A glass capsule of choices; the system's segmented control is opaque.
+struct GlassTabs<T: Hashable>: View {
+    let items: [(T, String)], on: T
+    var fill = false
+    let pick: (T) -> Void
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(items, id: \.0) { tag, name in
+                Button { pick(tag) } label: {
+                    Text(name).font(.system(size: 12, weight: on == tag ? .semibold : .regular)).foregroundStyle(on == tag ? .primary : .secondary)
+                        .padding(.horizontal, fill ? 2 : 12).frame(maxWidth: fill ? .infinity : nil).frame(height: 24).lineLimit(1)
+                        .background(Capsule().fill(.primary.opacity(on == tag ? 0.14 : 0))).contentShape(Capsule())
+                }.buttonStyle(.plain).accessibilityAddTraits(on == tag ? .isSelected : [])
+            }
+        }.padding(2).fixedSize(horizontal: !fill, vertical: true).glass(14)
     }
 }
 
@@ -114,9 +140,7 @@ struct MenuBarView: View {
             if !model.last.isEmpty { last }
             section("Writing style") {
                 VStack(alignment: .leading, spacing: 7) {
-                    Picker("Style", selection: $model.styling) {
-                        ForEach(Self.styles, id: \.tag) { Text($0.name).tag($0.tag) }
-                    }.pickerStyle(.segmented).labelsHidden().controlSize(.small)
+                    GlassTabs(items: Self.styles.map { ($0.tag, $0.name) }, on: model.styling, fill: true) { model.styling = $0 }
                     Text(Self.styles.first { $0.tag == model.styling }?.hint ?? "")
                         .font(.system(size: 11)).foregroundStyle(.secondary)
                     Text("Spoken lists become bullet points. In Mail and webmail, greeting, body and sign-off get their own lines.")
