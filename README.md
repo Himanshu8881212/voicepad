@@ -117,6 +117,9 @@ the notes. A 30-minute meeting takes about a minute. The recording is deleted on
 To keep related meetings together, put them in a folder (a client, a project): right-click a meeting, use the
 folder button beside its title, or drag it onto a folder. It is a real folder on disk, and links follow the meeting.
 
+To delete a meeting, use the trash button beside its title or right-click it. It goes to the Trash, and the pages of
+the people and topics it mentioned forget it.
+
 Everything goes into `~/Documents/Meetings`, plain markdown that links together:
 
 ```

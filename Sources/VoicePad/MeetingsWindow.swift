@@ -73,6 +73,22 @@ final class MeetingsModel: ObservableObject {
         guard a.runModal() == .alertFirstButtonReturn, let g = Vault.group(field.stringValue), g != old else { return }
         move(ms, to: g)
     }
+    /// Asks first, then puts the meetings in the Trash.
+    func delete(_ ms: [Vault.Item]) {
+        guard let first = ms.first else { return }
+        let a = NSAlert()
+        a.messageText = ms.count == 1 ? "Delete “\(first.title)”?" : "Delete \(ms.count) meetings?"
+        a.informativeText = "The transcript and notes go to the Trash, and \(ms.count == 1 ? "it is" : "they are") taken out of the graph."
+        a.addButton(withTitle: "Delete").hasDestructiveAction = true; a.addButton(withTitle: "Cancel")
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        for m in ms {
+            do { try vault.delete(m) } catch { NSLog("VoicePad: meetings: \(error)"); NSAlert(error: error).runModal(); break }
+        }
+        let left = Set(vault.meetings().map(\.folder))
+        history.removeAll { $0.0.map { !left.contains($0) } ?? false }
+        if let s = selected, !left.contains(s) { selected = nil; page = .notes }
+        refresh()
+    }
     func show(_ p: Page) { go(selected, p) }
     func back() { guard let (s, p) = history.popLast() else { return }; set(s, p) }
 
@@ -179,6 +195,8 @@ struct MeetingsView: View {
         .contextMenu {
             Button("Rename folder…") { model.newFolder(for: inside, rename: g) }
             Button("Take meetings out of folder") { model.move(inside, to: nil) }
+            Divider()
+            Button("Delete folder and its meetings…", role: .destructive) { delete(inside) }.disabled(inside.contains { meeting.writes($0.name) })
         }
         .dropDestination(for: String.self) { ids, _ in
             let ms = model.meetings.filter { $0.hasNotes && ids.contains($0.folder) }
@@ -197,6 +215,10 @@ struct MeetingsView: View {
         }
         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([model.vault.root.appending(path: m.folder)]) }
     }
+    private func delete(_ ms: [Vault.Item]) {
+        model.delete(ms)
+        if case .done(let notes) = meeting.state, !FileManager.default.fileExists(atPath: notes.path) { meeting.dismiss() }
+    }
 
     private func row(_ m: Vault.Item) -> some View {
         let on = m.folder == model.selected
@@ -208,7 +230,10 @@ struct MeetingsView: View {
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.vertical, 7)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.primary.opacity(on ? 0.1 : 0)))
             .contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : []).contextMenu { folders(m) }.draggable(m.folder)
+        }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : []).contextMenu {
+            folders(m)
+            Button("Delete…", role: .destructive) { delete([m]) }.disabled(meeting.writes(m.name))
+        }.draggable(m.folder)
     }
     static func when(_ d: Date?) -> String { d?.formatted(date: .abbreviated, time: .shortened) ?? "" }
 
@@ -243,6 +268,8 @@ struct MeetingsView: View {
                 if !isFile, let m = model.current {
                     Menu { folders(m) } label: { Image(systemName: "folder").frame(width: 14, height: 16) }
                         .menuIndicator(.hidden).glassButton(shape: .circle).fixedSize().help("Move to a folder").accessibilityLabel("Folder")
+                    Button { delete([m]) } label: { Image(systemName: "trash").frame(width: 14, height: 16) }
+                        .glassButton(shape: .circle).disabled(meeting.writes(m.name)).help("Delete this meeting").accessibilityLabel("Delete meeting")
                 }
             }
             if !isFile {

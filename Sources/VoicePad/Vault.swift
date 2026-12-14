@@ -57,11 +57,29 @@ struct Vault {
             guard let s = try? String(contentsOf: f, encoding: .utf8), s.contains("[[\(m.folder)/") else { continue }
             try s.replacingOccurrences(of: "[[\(m.folder)/", with: "[[\(new)/").write(to: f, atomically: true, encoding: .utf8)
         }
-        // The last one out takes the empty folder with it.
-        if let old = m.group, let left = try? fm.contentsOfDirectory(atPath: root.appending(path: old).path), left.allSatisfy({ $0 == ".DS_Store" }) {
-            try? fm.removeItem(at: root.appending(path: old))
-        }
+        dropIfEmpty(m.group)
         return new
+    }
+    /// The last meeting out takes the empty folder with it.
+    private func dropIfEmpty(_ group: String?) {
+        guard let dir = group.map({ root.appending(path: $0) }), let left = try? FileManager.default.contentsOfDirectory(atPath: dir.path),
+              left.allSatisfy({ $0 == ".DS_Store" }) else { return }
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    /// Puts a meeting in the Trash and takes it out of the people's and topics' pages. A page that only existed
+    /// for this meeting goes too; one with anything else on it stays.
+    func delete(_ m: Item, trash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }) throws {
+        try trash(root.appending(path: m.folder))
+        for kind in ["People", "Topics"] {
+            for n in (try? FileManager.default.contentsOfDirectory(atPath: root.appending(path: kind).path)) ?? [] where n.hasSuffix(".md") {
+                guard let old = read("\(kind)/\(n)") else { continue }
+                let new = Notes.without(m.folder, old), f = root.appending(path: "\(kind)/\(n)")
+                if new == old { continue }
+                if Notes.bare(new) { try trash(f) } else { try new.write(to: f, atomically: true, encoding: .utf8) }
+            }
+        }
+        dropIfEmpty(m.group)
     }
 
     func read(_ path: String) -> String? { try? String(contentsOf: root.appending(path: path), encoding: .utf8) }
